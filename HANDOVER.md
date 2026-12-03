@@ -21,6 +21,7 @@ A phone web app (PWA) that turns a typed message into a sequence of Spotify song
 - **Auth:** Authorization Code with PKCE. Tokens are kept in localStorage (`tok`), and refreshed when there is 60 s or less left.
 - **Inbox:** every 45 s it checks the playlist `snapshot_id`; when that changes it reloads the items. Consecutive songs from the same person added within 15 min are grouped into one message. "New" means songs from the other person added after `seen:<playlistId>`. Notifications go through `registration.showNotification` and only work while the app is open or in the background.
 - **Matching:** greedy, longest phrase first (up to 6 words). It searches `track:"phrase"` and accepts a song only if its cleaned title equals the phrase exactly (lower-cased, punctuation and apostrophes removed, " - Remastered" style suffixes and bracketed parts stripped). For phrases of 1 to 3 words it also tries page 2. A single word with no exact match falls back to the closest result and is flagged. Results are cached in localStorage (`scache`, 14 days).
+- **Test mode (default on):** read-only scopes, `api()` refuses non-GET calls, "sent" messages are stored locally in `testSent:<playlistId>` and shown as dashed bubbles. Settings → "Turn test mode off" switches to live and re-runs sign-in to get write scopes.
 - **Composer controls:** Other version, Split, Join with next, Change (manual search), Remove. The draft is saved locally.
 - **Closed-app alerts:** these are not done by the app. Use IFTTT: Spotify "New track added to a playlist" → Notifications.
 

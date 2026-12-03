@@ -58,6 +58,7 @@ textarea{min-height:96px;resize:vertical}
 </header>
 
 <main>
+<div id="testBanner" class="hide">Test mode: everything works, but nothing is added to Spotify.</div>
 
 <!-- SIGN IN -->
 <style>
@@ -96,6 +97,8 @@ textarea{min-height:96px;resize:vertical}
 .bub .say span+span::before{content:" · ";opacity:.45}
 .bub .meta{font-size:12px;opacity:.75;margin-top:4px}
 .bub.new{box-shadow:0 0 0 3px var(--warn)}
+.me .bub.test{background:transparent;color:var(--ink);border:2px dashed var(--accent)}
+#testBanner{background:var(--warn);color:#2a1a00;font-size:14px;font-weight:500;text-align:center;padding:8px 14px;margin:8px 16px 0;border-radius:12px}
 .bub.new::after{content:"new";position:absolute;top:-10px;right:12px;background:var(--warn);color:#2a1a00;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px}
 .tracks{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
 .tracks li{display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px dashed color-mix(in srgb,currentColor 30%,transparent)}
@@ -163,6 +166,14 @@ textarea{min-height:96px;resize:vertical}
     <input type="text" id="friendName" placeholder="Friend">
   </div>
   <div class="card">
+    <h2>Test mode</h2>
+    <p class="muted" style="margin:0 0 10px" id="testInfo"></p>
+    <div class="row" style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn ghost" id="testBtn"></button>
+      <button class="btn ghost small" id="clearTestBtn">Clear test messages</button>
+    </div>
+  </div>
+  <div class="card">
     <h2>Alerts</h2>
     <p class="muted" style="margin:0 0 10px">While the app is open or in the background, it checks every 45 seconds and can notify you of new songs.</p>
     <button class="btn ghost" id="notifBtn">Turn on alerts</button>
@@ -196,7 +207,11 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 {
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = location.origin + location.pathname;
-const SCOPES = 'playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-read-private';
+// Test mode (default ON): signs in with read-only permissions and blocks every write to Spotify.
+const READ_SCOPES = 'playlist-read-private playlist-read-collaborative user-read-private';
+const WRITE_SCOPES = READ_SCOPES + ' playlist-modify-private playlist-modify-public';
+const isTest = () => { try { return localStorage.getItem('testMode') !== 'false'; } catch { return true; } };
+const canWrite = () => /playlist-modify/.test(LS.get('tok', {}).s || '');
 const GAP = 15 * 60 * 1000;      // songs added within 15 min by the same person = one message
 const POLL = 45 * 1000;
 const MAXLEN = 6;                 // longest phrase tried as one song title
@@ -227,7 +242,7 @@ async function login() {
   const v = rand(64), st = rand(16);
   LS.set('pkce', { v, st });
   const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
-  const p = new URLSearchParams({ response_type: 'code', client_id: CLIENT_ID, scope: SCOPES, code_challenge_method: 'S256', code_challenge: ch, redirect_uri: REDIRECT, state: st });
+  const p = new URLSearchParams({ response_type: 'code', client_id: CLIENT_ID, scope: isTest() ? READ_SCOPES : WRITE_SCOPES, code_challenge_method: 'S256', code_challenge: ch, redirect_uri: REDIRECT, state: st });
   location.href = 'https://accounts.spotify.com/authorize?' + p;
 }
 async function tokenReq(body) {
@@ -235,7 +250,7 @@ async function tokenReq(body) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error_description || j.error || 'Sign-in failed (' + r.status + ')'); e.auth = true; throw e; }
   const old = LS.get('tok', {});
-  const tok = { a: j.access_token, r: j.refresh_token || old.r, e: Date.now() + j.expires_in * 1000 };
+  const tok = { a: j.access_token, r: j.refresh_token || old.r, e: Date.now() + j.expires_in * 1000, s: j.scope || old.s || '' };
   LS.set('tok', tok);
   return tok;
 }
@@ -260,6 +275,7 @@ async function access(force) {
   return t.a;
 }
 async function api(path, opt = {}, tries = { auth: 0, rl: 0 }) {
+  if (isTest() && opt.method && opt.method !== 'GET') throw new Error('Test mode is on: nothing is written to Spotify');
   let a;
   try { a = await access(tries.auth > 0); } catch (e) { signOut(); throw e; }
   if (!a) { signOut(); throw new Error('Signed out'); }
@@ -291,6 +307,7 @@ function show(v) {
   $('#refreshBtn').classList.toggle('hide', !signedIn);
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-current', String(t.dataset.v === v)));
   state.view = v;
+  $('#testBanner').classList.toggle('hide', !isTest() || v === 'vLogin');
   if (v === 'vInbox') { renderInbox(); markSeen(); requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight)); }
   if (v === 'vSettings') renderSettings();
 }
@@ -352,17 +369,19 @@ const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2
 function renderInbox(loading) {
   const el = $('#vInbox');
   if (loading) { el.innerHTML = '<div class="loading">Loading the playlist…</div>'; return; }
-  if (!state.items.length) { el.innerHTML = '<div class="empty">No songs yet. Tap <b>Write</b> to send the first message.</div>'; return; }
+  const tests = LS.get('testSent:' + state.pid, []).map(t => ({ by: state.me.id, first: t.at, last: t.at, tracks: t.tracks, test: true }));
+  const msgs = group(state.items).concat(tests).sort((a, b) => a.first - b.first);
+  if (!msgs.length) { el.innerHTML = '<div class="empty">No songs yet. Tap <b>Write</b> to send the first message.</div>'; return; }
   const seen = LS.get(seenKey(), 0);
   let lastDay = '';
-  el.innerHTML = group(state.items).map(m => {
+  el.innerHTML = msgs.map(m => {
     const d = new Date(m.first), day = dayFmt.format(d);
     const sep = day !== lastDay ? `<div class="day">${esc(day)}</div>` : ''; lastDay = day;
     const mine = m.by === state.me.id;
     const isNew = !mine && m.last > seen;
-    return `${sep}<div class="msg ${mine ? 'me' : ''}"><details class="bub ${isNew ? 'new' : ''}">
+    return `${sep}<div class="msg ${mine ? 'me' : ''}"><details class="bub ${isNew ? 'new' : ''} ${m.test ? 'test' : ''}">
       <summary style="list-style:none;cursor:pointer"><p class="say">${m.tracks.map(t => `<span>${esc(t.name)}</span>`).join('')}</p>
-      <div class="meta">${esc(nameOf(m.by))} · ${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''} · tap for list</div></summary>
+      <div class="meta">${m.test ? 'Test only, not on Spotify · ' : ''}${esc(nameOf(m.by))} ·${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''} · tap for list</div></summary>
       <ol class="tracks">${m.tracks.map(t => `<li><b>${esc(t.name)}</b> <span>${esc(t.artist)}</span>${t.id ? `<a href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Play</a>` : ''}</li>`).join('')}</ol>
     </details></div>`;
   }).join('');
@@ -466,9 +485,13 @@ function renderSegs() {
   }).join('');
   const missing = state.segs.filter(s => !s.opts.length).length;
   const count = state.segs.length - missing;
-  $('#sendBtn').textContent = `Add ${count} song${count === 1 ? '' : 's'} to playlist`;
+  $('#sendBtn').textContent = isTest() ? `Test send (${count} song${count === 1 ? '' : 's'}, not added)` : `Add ${count} song${count === 1 ? '' : 's'} to playlist`;
   $('#sendBtn').disabled = !count || !state.pid;
-  $('#sendNote').textContent = missing ? `${missing} part${missing > 1 ? 's have' : ' has'} no song and will be skipped.` : '';
+  const approx = state.segs.filter(s => s.opts.length && !s.exact).length;
+  $('#sendNote').textContent = [
+    approx ? `${approx} of ${count} songs aren't an exact title match (marked in amber). Use Change to pick another.` : (count ? 'Every song title matches your words exactly.' : ''),
+    missing ? `${missing} part${missing > 1 ? 's have' : ' has'} no song and will be skipped.` : ''
+  ].filter(Boolean).join(' ');
   saveDraft();
 }
 async function findSongs() {
@@ -521,8 +544,18 @@ async function addTracks(uris) {
   }
 }
 $('#sendBtn').addEventListener('click', async () => {
-  const uris = state.segs.filter(s => s.opts.length).map(s => s.opts[s.i].uri);
+  const picked = state.segs.filter(s => s.opts.length).map(s => s.opts[s.i]);
+  const uris = picked.map(t => t.uri);
   if (!uris.length) return;
+  if (isTest()) {
+    const k = 'testSent:' + state.pid, list = LS.get(k, []);
+    list.push({ at: Date.now(), tracks: picked.map(t => ({ id: t.id, uri: t.uri, name: t.name, artist: t.artist })) });
+    LS.set(k, list);
+    state.segs = []; $('#msg').value = ''; renderSegs();
+    toast('Test mode: shown in Messages only, nothing added to Spotify', 4500);
+    show('vInbox'); return;
+  }
+  if (!canWrite()) { $('#sendNote').textContent = 'Sign in again (Settings) to allow adding songs.'; return; }
   $('#sendBtn').disabled = true; $('#sendNote').textContent = 'Adding songs…';
   try {
     await addTracks(uris);
@@ -540,12 +573,30 @@ async function renderSettings() {
   const sel = $('#plSel');
   if (!playlists.length) { sel.innerHTML = '<option>Loading…</option>'; try { playlists = await loadPlaylists(); } catch (e) { toast(e.message); } }
   sel.innerHTML = (state.pid ? '' : '<option value="">Choose a playlist</option>') + playlists.map(p => `<option value="${esc(p.id)}" ${p.id === state.pid ? 'selected' : ''}>${esc(p.name)}${p.collaborative ? ' (collaborative)' : ''}</option>`).join('');
+  updateMode();
   $('#notifBtn').textContent = ('Notification' in window && Notification.permission === 'granted') ? 'Alerts are on' : 'Turn on alerts';
 }
 $('#plSel').addEventListener('change', async e => {
   state.pid = e.target.value; LS.set('pid', state.pid); state.snap = ''; state.items = [];
   if (state.pid) { await refresh(true); show('vInbox'); }
 });
+function updateMode() {
+  const t = isTest();
+  $('#testBanner').classList.toggle('hide', !t || state.view === 'vLogin');
+  $('#testInfo').textContent = t
+    ? 'On. Reading the playlist, finding songs and the whole compose flow all work, but sending only shows the message here. The app has read-only Spotify access, so it cannot change the playlist.'
+    : 'Off. Sending adds the songs to the shared playlist for real.';
+  $('#testBtn').textContent = t ? 'Turn test mode off (go live)' : 'Turn test mode back on';
+  if (state.segs) renderSegs();
+}
+$('#testBtn').addEventListener('click', () => {
+  const goLive = isTest();
+  try { localStorage.setItem('testMode', goLive ? 'false' : 'true'); } catch {}
+  updateMode();
+  if (goLive && !canWrite()) { toast('Sign in again to give the app permission to add songs', 5000); setTimeout(login, 1200); }
+  else toast(goLive ? 'Live: sending adds songs to Spotify' : 'Test mode on: nothing will be added to Spotify');
+});
+$('#clearTestBtn').addEventListener('click', () => { LS.del('testSent:' + state.pid); toast('Test messages cleared'); });
 $('#friendName').addEventListener('input', e => LS.set('friendName', e.target.value.trim()));
 $('#notifBtn').addEventListener('click', async () => {
   if (!('Notification' in window)) { toast('This browser does not support alerts'); return; }
