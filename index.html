@@ -246,6 +246,8 @@ textarea{min-height:96px;resize:vertical}
   <div class="card">
     <h2>Account</h2>
     <p class="muted" id="whoami" style="margin:0 0 10px"></p>
+    <p class="muted" style="margin:0 0 10px">App version <b id="ver"></b></p>
+    <button class="btn ghost small" id="resetLearn" style="margin-bottom:10px">Clear saved songs and search memory</button>
     <button class="btn ghost" id="logoutBtn">Sign out</button>
   </div>
 </section>
@@ -269,6 +271,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 
 <script>
 {
+const APP_VERSION = 'v4 (4 Dec, 11:05)';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = location.origin + location.pathname;
 // Test mode (default ON): signs in with read-only permissions and blocks every write to Spotify.
@@ -1074,6 +1077,7 @@ async function renderSettings() {
   if (!playlists.length) { sel.innerHTML = '<option>Loading…</option>'; try { playlists = await loadPlaylists(); } catch (e) { toast(e.message); } }
   sel.innerHTML = (state.pid ? '' : '<option value="">Choose a playlist</option>') + playlists.map(p => `<option value="${esc(p.id)}" ${p.id === state.pid ? 'selected' : ''}>${esc(p.name)}${p.collaborative ? ' (collaborative)' : ''}</option>`).join('');
   updateMode();
+  $('#ver').textContent = APP_VERSION;
   $('#standSel').value = String(standDown());
   $('#swapsIn').value = LS.get('swaps', DEFAULT_SWAPS);
   $('#rephraseIn').value = LS.get('rephrase', DEFAULT_REPHRASE);
@@ -1130,6 +1134,7 @@ $('#notifBtn').addEventListener('click', async () => {
   const p = await Notification.requestPermission();
   toast(p === 'granted' ? 'Alerts are on' : 'Alerts were not allowed'); renderSettings();
 });
+$('#resetLearn').addEventListener('click', () => { LS.del('learn'); for (const k of Object.keys(SC)) delete SC[k]; LS.set('scache', SC); renderLearnList(); toast('Saved songs and search memory cleared'); });
 $('#logoutBtn').addEventListener('click', () => { LS.del('tok'); location.reload(); });
 $('#loginBtn').addEventListener('click', login);
 $('#refreshBtn').addEventListener('click', () => refresh(true).then(() => toast('Up to date')));
@@ -1150,7 +1155,11 @@ function migrate() {
 /* ---------- start ---------- */
 async function start() {
   migrate();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && LS.get('swSeen', 0)) { reloaded = true; location.reload(); } LS.set('swSeen', 1); });
+  }
   if (CLIENT_ID.startsWith('__')) { show('vLogin'); $('#loginBtn').disabled = true; $('#loginNote').textContent = 'Setup not finished: the Spotify Client ID has not been added yet.'; return; }
   try { await handleRedirect(); } catch (e) { toast(e.message, 6000); }
   if (!LS.get('tok', null)) { show('vLogin'); return; }
