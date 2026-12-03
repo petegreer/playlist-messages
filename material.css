@@ -1,0 +1,106 @@
+:root {
+  color-scheme: light;
+  --bg: #fcf8ff;
+  --panel: #f1ebf7;
+  --panel2: #eae3f0;
+  --ink: #211c27;
+  --mute: #51495b;
+  --accent: #614587;
+  --accent2: #614587;
+  --accent-container: #ebddff;
+  --accent-ink: #25133d;
+  --them: #f1ebf7;
+  --warn: #fff0d1;
+  --warn-ink: #593d04;
+  --ok: #1d6248;
+  --line: #cfc4da;
+  --error: #a13529;
+  --error-container: #ffdad4;
+}
+
+body { font-family: Roboto, system-ui, sans-serif; }
+header {
+  min-height: calc(env(safe-area-inset-top) + 72px);
+  padding: calc(env(safe-area-inset-top) + 12px) max(20px, calc((100vw - 680px) / 2)) 12px;
+  background: var(--bg);
+  border: 0;
+}
+header .logo { display: none; }
+header h1 { font-size: 26px; font-weight: 500; }
+header small { margin-top: 4px; }
+.iconbtn { border-radius: 50%; color: var(--accent); }
+main { max-width: 720px; padding-bottom: calc(env(safe-area-inset-bottom) + 100px); }
+
+.card { margin: 12px 16px; border: none; border-radius: 24px; padding: 16px; }
+.card h2 { font-size: 18px; font-weight: 500; }
+.btn { color: white; font-weight: 500; padding-inline: 24px; }
+.btn.ghost { color: var(--accent-ink); background: var(--accent-container); }
+.btn.ghost.small { background: var(--panel2); color: var(--ink); }
+.btn.ghost.small:hover, .chip:hover, .iconbtn:hover { background: var(--line); }
+.btn:not(.ghost):hover:not(:disabled) { background: #523773; }
+input[type="text"], input[type="url"], input[type="password"], select, textarea {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 10px 12px;
+}
+:where(button, input, textarea, select, summary, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+label { font-weight: 500; color: var(--accent); }
+.setup { background: var(--bg); padding: 26px 0; }
+.setup h2 { font-size: 30px; line-height: 1.16; }
+.setup p { margin: 8px 0 18px; }
+.setup .btn { margin-top: 16px; }
+#connectBtn, #loginBtn { width: 100%; }
+#testBanner { text-align: left; background: var(--warn); color: var(--warn-ink); border-radius: 24px; padding: 12px 16px; }
+#testBanner strong { font-weight: 500; }
+#pending { top: calc(env(safe-area-inset-top) + 72px); }
+.prow { border: none; border-radius: 24px; padding: 12px 16px; flex-wrap: wrap; background: var(--panel2); }
+.prow > div { flex-basis: 100%; }
+.chip, .me .mact .chip {
+  min-height: 34px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent-container);
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+#vInbox { padding-inline: 16px; }
+#vInbox .day { font-size: 12px; }
+.bub, .me .bub { background: var(--panel); border: none; border-radius: 24px; color: var(--ink); min-width: min(240px, 70vw); }
+.me .bub { background: var(--accent-container); color: var(--accent-ink); }
+.me .bub.test { border: 1px dashed var(--accent); color: var(--ink); }
+.bub.new { box-shadow: 0 0 0 2px var(--accent); }
+.bub.new::after { background: var(--accent); color: white; }
+.bub .say, .me .bub .say { font: 500 20px/1.3 Roboto, system-ui, sans-serif; color: inherit; }
+.bub .meta { opacity: 1; color: var(--mute); }
+.bub.gone { opacity: 1; }
+#reads { font: 500 26px/1.18 Roboto, system-ui, sans-serif; color: var(--ink); }
+.watch, .older { border: 0; border-radius: 24px; background: var(--panel); }
+.wrow.fresh em { color: var(--accent); }
+.check.ok { background: #def4e8; color: var(--ok); }
+.check.bad { background: var(--error-container); color: #741e16; }
+.check.warn { background: var(--warn); color: var(--warn-ink); }
+.seg .t em { color: var(--mute); }
+.pr.nw { background: var(--accent-container); }
+.pr.nw .pn, .pr.nw .pt b { color: var(--accent-ink); }
+.ph2, .pn, .pt small, .pa, .pd { color: var(--mute); }
+.pt b { color: var(--ink); }
+.ph2 { border-color: var(--line); }
+
+nav {
+  padding: 8px max(8px, calc((100vw - 640px) / 2)) calc(env(safe-area-inset-bottom) + 8px);
+  background: var(--panel);
+  border: none;
+}
+.tab { min-height: 58px; gap: 4px; font-size: 12px; }
+.tab svg { width: 64px; height: 32px; padding: 4px 20px; border-radius: 999px; }
+.tab[aria-current="true"] { color: var(--accent-ink); font-weight: 500; }
+.tab[aria-current="true"] svg { background: var(--accent-container); }
+.tab .badge { background: var(--accent); color: white; }
+#toast { background: #302738; color: #fff; width: max-content; }
+.plist { color: var(--ink); background: var(--bg); font-family: inherit; }

@@ -3,24 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1b1230">
+<meta name="theme-color" content="#fcf8ff">
 <title>Mixtape Messages</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: warm, private, playful — a note passed between friends
-   IDEA: a mixtape J-card; each message is a handwritten tracklist
-   PICTURE: the conversation itself, bubbles written in marker
-   COLOUR+TYPE: plum night ground, coral (you), lilac (them); Caveat for messages, Rubik for UI
-   LAYOUT: phone-first: top bar, scrolling view, bottom tabs */
-:root{--bg:#1b1230;--panel:#251a3f;--panel2:#2f2350;--ink:#f6efe6;--mute:#b6a9cf;--accent:#ff7a59;--accent2:#ffb199;--them:#3a2d63;--warn:#ffc857;--ok:#7ee0b5;--line:#3d3061}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;overflow-x:clip}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--accent2)}
@@ -51,39 +45,31 @@ input[type=text],select,textarea{width:100%;font-size:16px;padding:12px 14px;bor
 textarea{min-height:96px;resize:vertical}
 </style>
 <header>
-  <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="12" width="56" height="40" rx="7" fill="#ff7a59"/><rect x="11" y="19" width="42" height="15" rx="3" fill="#1b1230"/><circle cx="22" cy="26.5" r="4.5" fill="#f6efe6"/><circle cx="42" cy="26.5" r="4.5" fill="#f6efe6"/><path d="M16 52l5-9h22l5 9z" fill="#c95a3f"/></svg>
   <h1 id="hTitle">Mixtape Messages<small id="hSub">Messages written in songs</small></h1>
   <span class="sp"></span>
   <button class="iconbtn hide" id="refreshBtn" aria-label="Check for new songs"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
 </header>
 
 <main>
+<div id="testBanner" class="hide"><strong>Test mode is on</strong><br>Test sends appear here. Spotify stays untouched.</div>
 <div id="pending" class="hide" aria-live="polite"></div>
-<div id="testBanner" class="hide">Test mode: everything works, but nothing is added to Spotify.</div>
 
-<!-- SIGN IN -->
-<style>
-#vLogin{padding:24px 16px;text-align:center}
-#vLogin .art{width:min(78vw,300px);margin:10px auto 6px;display:block}
-#vLogin h2{font:700 44px/1.05 Caveat,cursive;margin:8px 0}
-#vLogin p{max-width:34em;margin:8px auto 20px;color:var(--mute)}
-</style>
+<!-- CONNECTION -->
 <section id="vLogin" class="hide">
-  <svg class="art" viewBox="0 0 300 190" aria-hidden="true">
-    <rect x="10" y="20" width="280" height="160" rx="18" fill="#ff7a59"/>
-    <rect x="10" y="20" width="280" height="160" rx="18" fill="url(#g)" opacity=".35"/>
-    <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient></defs>
-    <rect x="34" y="40" width="232" height="70" rx="10" fill="#f6efe6"/>
-    <text x="150" y="70" text-anchor="middle" font-family="Caveat,cursive" font-size="26" font-weight="700" fill="#1b1230">for you, in songs</text>
-    <rect x="70" y="80" width="160" height="22" rx="11" fill="#1b1230"/>
-    <circle cx="96" cy="91" r="8" fill="#f6efe6"/><circle cx="204" cy="91" r="8" fill="#f6efe6"/>
-    <path d="M60 180l18-38h144l18 38z" fill="#c95a3f"/>
-    <circle cx="110" cy="160" r="6" fill="#1b1230"/><circle cx="190" cy="160" r="6" fill="#1b1230"/>
-  </svg>
-  <h2>Say it with songs</h2>
-  <p>Type what you want to say and the app finds songs whose titles spell it out, then adds them to your shared playlist in order.</p>
-  <button class="btn" id="loginBtn">Sign in with Spotify</button>
-  <p class="muted" id="loginNote" style="font-size:14px"></p>
+  <div class="card setup">
+    <h2 id="connectTitle">Connect your app</h2>
+    <form id="connectForm">
+      <p class="muted">Enter your Worker URL and private app key to link this device.</p>
+      <label for="workerIn">Worker URL</label>
+      <input id="workerIn" type="url" required spellcheck="false" autocapitalize="off" placeholder="https://mixtape-messages.…workers.dev">
+      <label for="appKeyIn">App key</label>
+      <input id="appKeyIn" type="password" required autocomplete="off" spellcheck="false">
+      <button class="btn" type="submit" id="connectBtn">Connect</button>
+    </form>
+    <button class="btn hide" id="loginBtn">Sign in with Spotify</button>
+    <button class="btn ghost hide" id="changeConnection">Change connection</button>
+    <p class="muted" id="loginNote" role="status"></p>
+  </div>
 </section>
 
 <!-- INBOX -->
@@ -94,7 +80,7 @@ textarea{min-height:96px;resize:vertical}
 .msg.me{margin-left:auto;align-items:flex-end}
 .bub{position:relative;padding:12px 16px 10px;border-radius:20px 20px 20px 6px;background:var(--them);border:1px solid #4a3b7a;text-align:left;width:auto;max-width:100%}
 .me .bub{border-radius:20px 20px 6px 20px;background:var(--accent);color:#2a0f06;border-color:transparent}
-.bub .say{font:700 27px/1.12 Caveat,cursive;margin:0;overflow-wrap:anywhere}
+.bub .say{font:700 27px/1.12 Roboto,system-ui,sans-serif;margin:0;overflow-wrap:anywhere}
 .bub .say span+span::before{content:" · ";opacity:.45}
 .bub .meta{font-size:12px;opacity:.75;margin-top:4px}
 .bub.new{box-shadow:0 0 0 3px var(--warn)}
@@ -132,7 +118,7 @@ textarea{min-height:96px;resize:vertical}
 #progress{font-size:14px;color:var(--mute);min-height:1.5em;margin-top:8px}
 #segs{list-style:none;margin:0;padding:0}
 .seg{display:grid;grid-template-columns:28px 48px minmax(0,1fr);gap:4px 12px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
-.seg .n{font:700 22px Caveat,cursive;color:var(--accent2);text-align:center}
+.seg .n{font:700 22px Roboto,system-ui,sans-serif;color:var(--accent2);text-align:center}
 .seg img,.seg .ph{width:48px;height:48px;border-radius:8px;object-fit:cover;background:var(--panel2)}
 .seg .t b{display:block;font-weight:500;overflow-wrap:anywhere}
 .seg .t span{display:block;font-size:13px;color:var(--mute)}
@@ -166,13 +152,12 @@ textarea{min-height:96px;resize:vertical}
 .ex{display:inline-block;font-style:normal;font-size:9px;background:#a7a7a7;color:#121212;border-radius:2px;padding:0 4px;margin-right:5px;vertical-align:1px}
 .pa{color:#a7a7a7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pd{color:#a7a7a7;text-align:right}
 @media(max-width:520px){.ph2,.pr{grid-template-columns:24px 40px minmax(0,1fr) 40px}.pa{display:none}}
-#reads{font:700 26px/1.15 Caveat,cursive;margin:6px 0 0}
+#reads{font:700 26px/1.15 Roboto,system-ui,sans-serif;margin:6px 0 0}
 #reads span+span::before{content:" · ";opacity:.4}
 </style>
 <section id="vWrite" class="hide">
   <div class="card">
     <h2>Write a message</h2>
-    <p class="muted" style="margin:0">Type it how you'd say it. The app finds songs whose titles say it, longest phrases first.</p>
     <label for="msg">Message</label>
     <textarea id="msg" placeholder="can't wait to see you tonight"></textarea>
     <div class="row">
@@ -187,7 +172,6 @@ textarea{min-height:96px;resize:vertical}
     <div id="check" class="check"></div>
     <ul id="segs"></ul>
     <h2 style="margin-top:18px">Preview on the playlist</h2>
-    <p class="muted" style="margin:0 0 8px;font-size:14px">The last few songs already there, then your message.</p>
     <div id="preview" class="plist"></div>
     <div class="row">
       <button class="btn" id="sendBtn">Add to playlist</button>
@@ -209,17 +193,17 @@ textarea{min-height:96px;resize:vertical}
     <h2>Stand-down</h2>
     <label for="standSel" style="margin-top:0">Wait before adding or deleting songs (you can cancel during this time)</label>
     <select id="standSel"><option value="0">No wait</option><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option></select>
-    <p class="muted" style="font-size:14px;margin:10px 0 0">Waiting actions run while the app is open. If you close it, they run next time you open it.</p>
+    <p class="muted" style="font-size:14px;margin:10px 0 0">Queued actions run on the next background check after their wait ends.</p>
   </div>
   <div class="card">
     <h2>Watch other playlists</h2>
-    <p class="muted" style="margin:0">Paste a Spotify playlist link. The app checks every 2 minutes and tells you when songs are added.</p>
+    <p class="muted" style="margin:0">Paste a Spotify playlist link. The Worker checks about every 2 minutes and sends alerts when Spotify reports an addition.</p>
     <div class="row" style="display:flex;gap:10px;margin-top:10px"><input type="text" id="watchIn" placeholder="https://open.spotify.com/playlist/…"><button class="btn small" id="watchAdd">Add</button></div>
     <ul class="list" id="watchList"></ul>
   </div>
   <div class="card">
     <h2>Learning</h2>
-    <p class="muted" style="margin:0">Order tried: exact title → short forms (like <b>2 = to</b>) → rephrase ideas → leave out small words → title with extra words (last resort). One per line. Your song choices are remembered and used first next time.</p>
+    <p class="muted" style="margin:0">Exact titles come first, followed by short forms, rephrase ideas, and omitted filler words. Extra-word titles are available under Change.</p>
     <label for="swapsIn">Word swaps</label>
     <textarea id="swapsIn" style="min-height:160px;font-size:15px"></textarea>
     <div class="row" style="display:flex;gap:10px;margin-top:8px"><button class="btn small" id="swapsSave">Save swaps</button><button class="btn ghost small" id="swapsReset">Reset to defaults</button></div>
@@ -239,16 +223,24 @@ textarea{min-height:96px;resize:vertical}
   </div>
   <div class="card">
     <h2>Alerts</h2>
-    <p class="muted" style="margin:0 0 10px">While the app is open or in the background, it checks every 45 seconds and can notify you of new songs.</p>
+    <p class="muted" style="margin:0 0 10px" id="pushStatus">Alerts work even when the app is closed.</p>
     <button class="btn ghost" id="notifBtn">Turn on alerts</button>
-    <p class="muted" style="font-size:14px;margin:14px 0 0">For alerts when the app is fully closed, use the free IFTTT app with the applet <b>Spotify → New track added to a playlist → Send a notification</b> and pick this playlist. <a href="https://ifttt.com/spotify" target="_blank" rel="noopener">Open IFTTT Spotify</a></p>
+    <button class="btn ghost small" id="pushTestBtn">Send test alert</button>
+  </div>
+  <div class="card">
+    <h2>Activity</h2>
+    <p class="muted" id="cronStatus"></p>
+    <p class="muted" id="expiryStatus"></p>
+    <button class="btn ghost small" id="activityRefresh">Refresh activity</button>
+    <ul class="list" id="activityList"></ul>
   </div>
   <div class="card">
     <h2>Account</h2>
     <p class="muted" id="whoami" style="margin:0 0 10px"></p>
     <p class="muted" style="margin:0 0 10px">App version <b id="ver"></b></p>
     <button class="btn ghost small" id="resetLearn" style="margin-bottom:10px">Clear saved songs and search memory</button>
-    <button class="btn ghost" id="logoutBtn">Sign out</button>
+    <button class="btn ghost" id="reconnectBtn">Reconnect Spotify</button>
+    <button class="btn ghost" id="logoutBtn">Unlink this device</button>
   </div>
 </section>
 
@@ -269,22 +261,16 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 </nav>
 <div id="toast" role="status"></div>
 
-<script>
-{
-const APP_VERSION = 'v4 (4 Dec, 11:05)';
+<link rel="stylesheet" href="material.css">
+<script type="module">
+import { norm, clean, keyOf, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
+const APP_VERSION = 'v5';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
-const REDIRECT = location.origin + location.pathname;
-// Test mode (default ON): signs in with read-only permissions and blocks every write to Spotify.
-const READ_SCOPES = 'playlist-read-private playlist-read-collaborative user-read-private';
-const WRITE_SCOPES = READ_SCOPES + ' playlist-modify-private playlist-modify-public';
-const isTest = () => { try { return localStorage.getItem('testMode') !== 'false'; } catch { return true; } };
-const canWrite = () => /playlist-modify/.test(LS.get('tok', {}).s || '');
-const GAP = 15 * 60 * 1000;      // songs added within 15 min by the same person = one message
-const POLL = 45 * 1000;
-const MAXLEN = 6;                 // longest phrase tried as one song title
+const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
+const MAXLEN = 6;
+const isTest = () => state.settings.testMode !== false;
 
 const $ = s => document.querySelector(s);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -293,78 +279,114 @@ const LS = {
 };
 function toast(m, ms = 3500) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms); }
 
-/* ---------- text matching ---------- */
-const norm = s => String(s || '').toLowerCase()
-  .replace(/[’‘`´]/g, "'").replace(/&/g, ' and ').replace(/'/g, '')
-  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
-const clean = name => norm(String(name || '')
-  .replace(/\s+-\s+.*$/, '')            // " - Remastered 2011", " - Live"
-  .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '')); // "(feat. X)", "[Live]"
-
-/* ---------- Spotify auth (PKCE, no secret) ---------- */
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const rand = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a).slice(0, n); };
+const rand = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
 
-async function login() {
-  const v = rand(64), st = rand(16);
-  LS.set('pkce', { v, st });
-  const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
-  const p = new URLSearchParams({ response_type: 'code', client_id: CLIENT_ID, scope: isTest() ? READ_SCOPES : WRITE_SCOPES, code_challenge_method: 'S256', code_challenge: ch, redirect_uri: REDIRECT, state: st });
-  location.href = 'https://accounts.spotify.com/authorize?' + p;
+const state = {
+  settings: {}, me: null, pid: '', items: [], messages: [], songs: [], watch: [], learn: {}, queue: [],
+  seen: 0, playlists: [], segs: LS.get('draftSegsV5', []),
+};
+let link = LS.get('workerConnection', null);
+let notificationRoute = new URLSearchParams(location.search);
+
+async function api(path, method = 'GET', data, connection = link) {
+  if (!connection) throw new Error('Connect your Worker first');
+  let response;
+  try {
+    response = await fetch(connection.url + '/api' + path, {
+      method, cache: 'no-store', redirect: 'error',
+      headers: { Authorization: 'Bearer ' + connection.key, ...(data && { 'Content-Type': 'application/json' }) },
+      ...(data && { body: JSON.stringify(data) }),
+    });
+  } catch {
+    throw new Error('Could not reach your Worker. Check the URL and try again.');
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const e = new Error(result.error || 'Worker returned HTTP ' + response.status);
+    e.status = response.status;
+    throw e;
+  }
+  return result;
 }
-async function tokenReq(body) {
-  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CLIENT_ID, ...body }) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(j.error_description || j.error || 'Sign-in failed (' + r.status + ')'); e.auth = true; throw e; }
-  const old = LS.get('tok', {});
-  const tok = { a: j.access_token, r: j.refresh_token || old.r, e: Date.now() + j.expires_in * 1000, s: j.scope || old.s || '' };
-  LS.set('tok', tok);
-  return tok;
+
+function setConnectionView() {
+  show('vLogin');
+  $('#connectForm').classList.toggle('hide', !!link);
+  $('#loginBtn').classList.toggle('hide', !link);
+  $('#changeConnection').classList.toggle('hide', !link);
+  $('#connectTitle').textContent = link ? 'Connect Spotify' : 'Connect your app';
+}
+$('#connectForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const button = $('#connectBtn');
+  let url;
+  try { url = new URL($('#workerIn').value.trim()); } catch { toast('Enter the Worker URL'); return; }
+  if (url.protocol !== 'https:' || !/^[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname) ||
+      url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    toast('Enter the HTTPS workers.dev address from Cloudflare');
+    return;
+  }
+  const connection = { url: url.origin, key: $('#appKeyIn').value.trim() };
+  button.disabled = true;
+  try {
+    await api('/state', 'GET', null, connection);
+    link = connection;
+    LS.set('workerConnection', link);
+    $('#appKeyIn').value = '';
+    await openApp();
+  } catch (err) { toast(err.message); }
+  finally { button.disabled = false; }
+});
+function unlink() {
+  LS.del('workerConnection');
+  sessionStorage.removeItem('mixtapePkce');
+  location.assign(location.pathname);
+}
+$('#changeConnection').addEventListener('click', unlink);
+
+async function login(live = false) {
+  const v = rand() + rand(), st = rand();
+  sessionStorage.setItem('mixtapePkce', JSON.stringify({ v, st, live }));
+  const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  const p = new URLSearchParams({ response_type: 'code', client_id: CLIENT_ID,
+    scope: live ? WRITE_SCOPES : READ_SCOPES, code_challenge_method: 'S256',
+    code_challenge: ch, redirect_uri: REDIRECT, state: st, show_dialog: 'true' });
+  location.href = 'https://accounts.spotify.com/authorize?' + p;
 }
 async function handleRedirect() {
   const q = new URLSearchParams(location.search);
   if (!q.has('code') && !q.has('error')) return;
-  history.replaceState(null, '', REDIRECT);
-  if (q.get('error')) { toast('Spotify sign-in was cancelled'); return; }
-  const pk = LS.get('pkce', null);
-  if (!pk || pk.st !== q.get('state')) { toast('Sign-in expired, please try again'); return; }
-  await tokenReq({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT, code_verifier: pk.v });
-  LS.del('pkce');
+  history.replaceState(null, '', location.pathname);
+  notificationRoute = new URLSearchParams();
+  const pk = JSON.parse(sessionStorage.getItem('mixtapePkce') || 'null');
+  sessionStorage.removeItem('mixtapePkce');
+  if (q.has('error')) throw new Error('Spotify sign-in was cancelled');
+  if (!pk || pk.st !== q.get('state')) throw new Error('Sign-in expired. Try again.');
+  await api('/spotify/connect', 'POST', { code: q.get('code'), code_verifier: pk.v, redirect_uri: REDIRECT, live: pk.live });
 }
-let refreshing = null;
-async function access(force) {
-  let t = LS.get('tok', null);
-  if (!t || !t.r) return null;
-  if (force || Date.now() > t.e - 60000) {
-    refreshing = refreshing || tokenReq({ grant_type: 'refresh_token', refresh_token: t.r }).finally(() => { refreshing = null; });
-    t = await refreshing;
-  }
-  return t.a;
-}
-async function api(path, opt = {}, tries = { auth: 0, rl: 0 }) {
-  if (isTest() && opt.method && opt.method !== 'GET') throw new Error('Test mode is on: nothing is written to Spotify');
-  let a;
-  try { a = await access(tries.auth > 0); } catch (e) { signOut(); throw e; }
-  if (!a) { signOut(); throw new Error('Signed out'); }
-  const r = await fetch(path.startsWith('http') ? path : 'https://api.spotify.com/v1' + path, {
-    ...opt, headers: { Authorization: 'Bearer ' + a, ...(opt.body ? { 'Content-Type': 'application/json' } : {}) }
-  });
-  if (r.status === 401 && tries.auth < 1) return api(path, opt, { ...tries, auth: tries.auth + 1 });
-  if (r.status === 429 && tries.rl < 3) { await sleep((+r.headers.get('Retry-After') || 2) * 1000 + 250); return api(path, opt, { ...tries, rl: tries.rl + 1 }); }
-  if (r.status === 204) return {};
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(j.error?.message || 'Spotify error ' + r.status); e.status = r.status; throw e; }
-  return j;
-}
-async function getAll(path) {
-  let out = [], next = path;
-  while (next) { const j = await api(next); out = out.concat(j.items || []); next = j.next; }
-  return out;
-}
-function signOut() { LS.del('tok'); state.me = null; show('vLogin'); }
 
-/* ---------- state ---------- */
-const state = { me: null, pid: LS.get('pid', ''), plName: '', items: [], snap: '', segs: LS.get('draftSegs', []), names: LS.get('names', {}) };
+async function migrateLocal() {
+  const settings = {};
+  for (const [key, old] of Object.entries({ pid: 'pid', friendName: 'friendName', standDownSec: 'standDown', swaps: 'swaps', rephrase: 'rephrase' })) {
+    const value = LS.get(old, undefined);
+    if (value !== undefined && (key !== 'pid' || /^[A-Za-z0-9]{22}$/.test(value))) settings[key] = value;
+  }
+  const playlists = {};
+  for (const key of Object.keys(localStorage)) {
+    const match = key.match(/^(archive|testSent|msgKeys|songKeys):([A-Za-z0-9]{22})$/);
+    if (!match) continue;
+    const [, name, pid] = match;
+    (playlists[pid] ||= {})[name] = LS.get(key, []);
+  }
+  const pending = LS.get('pending', []);
+  await api('/migrate', 'POST', { settings, playlists, learn: LS.get('learn', {}), watch: LS.get('watch', []), pending });
+  for (const key of Object.keys(localStorage)) {
+    if (/^(archive|testSent|testDel|msgKeys|songKeys|seen):/.test(key) ||
+        ['pid','friendName','standDown','swaps','rephrase','learn','watch','tok','pkce','scache','names','testMode','draftSegs','rulesV','pending'].includes(key)) LS.del(key);
+  }
+  if (pending.length) toast('Review old queued actions in Settings → Activity.', 7000);
+}
 
 /* ---------- views ---------- */
 function show(v) {
@@ -375,287 +397,158 @@ function show(v) {
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-current', String(t.dataset.v === v)));
   state.view = v;
   $('#testBanner').classList.toggle('hide', !isTest() || v === 'vLogin');
-  if (v === 'vInbox') { renderInbox(); markSeen(); requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight)); }
-  if (v === 'vSettings') renderSettings();
+  $('#hTitle').firstChild.textContent = v === 'vWrite' ? 'Write' : v === 'vSettings' ? 'Settings' : 'Mixtape Messages';
+  $('#hSub').textContent = v === 'vLogin' ? 'Private setup' : (state.plName || 'Shared playlist');
+  if (v === 'vInbox') { renderInbox(true); markSeen(); }
+  if (v === 'vWrite') renderSegs();
+  window.scrollTo(0, 0);
+  if (v === 'vSettings') renderSettings().catch(err => toast(err.message));
 }
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => show(t.dataset.v)));
 
-/* ---------- playlist ---------- */
-async function loadPlaylists() {
-  const all = await getAll('/me/playlists?limit=50');
-  return all.filter(p => p && (p.owner?.id === state.me.id || p.collaborative));
-}
-async function loadItems(pid) {
-  let raw;
-  try { raw = await getAll(`/playlists/${pid}/items?limit=50`); }
-  catch (e) { if (e.status === 404 || e.status === 400 || e.status === 403) raw = await getAll(`/playlists/${pid}/tracks?limit=50`); else throw e; }
-  return raw.map(it => {
-    const t = it.item || it.track;
-    if (!t) return null;
-    return { id: t.id, uri: t.uri, name: t.name, artist: (t.artists || []).map(a => a.name).join(', '), img: t.album?.images?.at(-1)?.url || '', album: t.album?.name || '', ms: t.duration_ms || 0, explicit: !!t.explicit, at: it.added_at, ts: Date.parse(it.added_at) || 0, by: it.added_by?.id || '' };
-  }).filter(Boolean);
-}
-async function getSnap(pid) {
-  const j = await api(`/playlists/${pid}?fields=snapshot_id,name`);
-  state.plName = j.name || state.plName;
-  return j.snapshot_id;
-}
-function group(items) {
-  const out = []; let cur = null;
-  for (const t of items) {
-    if (cur && cur.by === t.by && Math.abs(t.ts - cur.last) < GAP) { cur.tracks.push(t); cur.last = t.ts; }
-    else { cur = { by: t.by, first: t.ts, last: t.ts, tracks: [t] }; out.push(cur); }
-  }
-  return out;
-}
-const seenKey = () => 'seen:' + state.pid;
 function newCount() {
-  const seen = LS.get(seenKey(), 0);
-  return state.items.filter(t => t.by !== state.me?.id && t.ts > seen).length;
+  return state.messages.filter(m => !m.deleted && !m.test && m.by !== state.me?.id && m.last > state.seen).length;
 }
+let markTimer;
 function markSeen() {
-  if (!state.items.length || document.visibilityState !== 'visible') return;
-  const max = Math.max(...state.items.map(t => t.ts));
-  setTimeout(() => { if (state.view === 'vInbox') { LS.set(seenKey(), max); updateBadge(); } }, 2500);
+  clearTimeout(markTimer);
+  const at = state.messages.filter(m => !m.deleted && !m.test && m.last <= Date.now())
+    .reduce((max, m) => Math.max(max, m.last), 0);
+  if (at <= state.seen || state.view !== 'vInbox' || document.visibilityState !== 'visible') return;
+  const pid = state.pid;
+  markTimer = setTimeout(async () => {
+    if (state.pid !== pid || state.view !== 'vInbox' || document.visibilityState !== 'visible') return;
+    try { await api('/messages/seen', 'POST', { pid, at }); state.seen = at; updateBadge(); } catch {}
+  }, 2500);
 }
 function updateBadge() {
-  const n = newCount(), b = $('#badge');
-  b.textContent = n; b.classList.toggle('hide', !n || state.view === 'vInbox');
-  try { n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.(); } catch {}
+  const n = newCount(), badge = $('#badge');
+  badge.textContent = n;
+  badge.classList.toggle('hide', !n || state.view === 'vInbox');
+  (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {});
 }
-function nameOf(id) { return id === state.me?.id ? 'You' : (LS.get('friendName', '') || state.names[id] || 'Friend'); }
-async function lookupNames() {
-  for (const id of new Set(state.items.map(t => t.by))) {
-    if (!id || id === state.me.id || state.names[id]) continue;
-    try { const u = await api('/users/' + encodeURIComponent(id)); state.names[id] = u.display_name || ''; } catch { state.names[id] = ''; }
-  }
-  LS.set('names', state.names);
-}
+function nameOf(id) { return id === state.me?.id ? 'You' : (state.settings.friendName || 'Friend'); }
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-/* ---------- messages vs ordinary playlist songs ----------
-   A song counts as a message if the app saw it while it was under 24 h old
-   (remembered in msgKeys), unless marked "just a song". Anything already older
-   than 24 h when first seen is an ordinary playlist song. */
-const DAY = 864e5;
-const keyOf = t => t.uri + '|' + t.at;
-const slimT = t => ({ id: t.id, uri: t.uri, name: t.name, artist: t.artist, at: t.at, ts: t.ts, by: t.by });
-function classify() {
-  const k = 'msgKeys:' + state.pid, keys = new Set(LS.get(k, []));
-  const songs = new Set(LS.get('songKeys:' + state.pid, []));
-  const cut = Date.now() - DAY; let ch = false;
-  for (const t of state.items) { const kk = keyOf(t); if (t.ts >= cut && !keys.has(kk) && !songs.has(kk)) { keys.add(kk); ch = true; } }
-  if (ch) LS.set(k, [...keys].slice(-5000));
-  state.msgKeys = keys; state.songKeys = songs;
-}
-const isMsg = t => state.msgKeys?.has(keyOf(t)) && !state.songKeys?.has(keyOf(t));
 const fmtAgo = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : dayFmt.format(new Date(ms)); };
 
-function renderInbox(loading) {
+let inboxContent;
+function renderInbox(force = false) {
   const el = $('#vInbox');
-  if (loading) { el.innerHTML = '<div class="loading">Loading the playlist…</div>'; return; }
-  const pid = state.pid, me = state.me.id;
-  const tdel = new Set(LS.get('testDel:' + pid, []));
-  const live = state.items.filter(t => !tdel.has(keyOf(t)));
-  const msgItems = live.filter(isMsg), songItems = live.filter(t => !isMsg(t));
-  const groups = group(msgItems).map(g => ({ ...g, key: keyOf(g.tracks[0]) }));
-  const tests = LS.get('testSent:' + pid, []).map(t => ({ by: me, first: t.at, last: t.at, tracks: t.tracks, test: true, key: 'test|' + t.at }));
-  const arch = LS.get('archive:' + pid, []).map(a => ({ ...a, deleted: true }));
-  const msgs = groups.concat(tests, arch).sort((a, b) => a.first - b.first);
-  state.msgMap = new Map(msgs.filter(m => !m.deleted).map(m => [m.key, m]));
-  const watch = LS.get('watch', []);
-  const watchHtml = watch.length ? `<div class="watch">${watch.map(w => `<a class="wrow ${w.fresh ? 'fresh' : ''}" data-w="${esc(w.id)}" href="https://open.spotify.com/playlist/${esc(w.id)}" target="_blank" rel="noopener"><b>${esc(w.name || 'Playlist')}</b><span>${esc(w.owner || '')}</span><em>${w.fresh ? esc(w.fresh) : w.changedAt ? 'updated ' + esc(fmtAgo(w.changedAt)) : 'no changes yet'}</em></a>`).join('')}</div>` : '';
+  const me = state.me?.id;
+  const msgs = state.messages, songItems = state.songs, watch = state.watch;
+  const signature = JSON.stringify([state.pid, msgs, songItems, watch]);
+  if (!force && signature === inboxContent) return;
+  inboxContent = signature;
+  const open = new Set([...el.querySelectorAll('details[open][data-message]')].map(node => node.dataset.message));
+  const watchHtml = watch.length ? `<div class="watch">${watch.map(w => `<a class="wrow ${w.fresh ? 'fresh' : ''}" data-w="${esc(w.id)}" href="https://open.spotify.com/playlist/${esc(w.id)}" target="_blank" rel="noopener"><b>${esc(w.name || 'Playlist')}</b><span>${esc(w.owner || '')}</span><em>${w.fresh ? esc(w.fresh) : w.changed_at ? 'updated ' + esc(fmtAgo(w.changed_at)) : 'no changes yet'}</em></a>`).join('')}</div>` : '';
   const songsHtml = songItems.length ? `<details class="older"><summary>${songItems.length} playlist song${songItems.length > 1 ? 's' : ''}, not messages</summary><ol class="tracks">${songItems.slice().reverse().slice(0, 200).map(t => `<li><b>${esc(t.name)}</b> <span>${esc(t.artist)}</span><small>${esc(dayFmt.format(new Date(t.ts)))}</small></li>`).join('')}</ol></details>` : '';
   if (!msgs.length) { el.innerHTML = watchHtml + songsHtml + '<div class="empty">No messages yet. Songs added from now on will show here. Tap <b>Write</b> to send one.</div>'; return; }
-  const seen = LS.get(seenKey(), 0);
+  const seen = state.seen;
   let lastDay = '';
   el.innerHTML = watchHtml + songsHtml + msgs.map(m => {
     const d = new Date(m.first), day = dayFmt.format(d);
     const sep = day !== lastDay ? `<div class="day">${esc(day)}</div>` : ''; lastDay = day;
     const mine = m.by === me;
     const isNew = !mine && !m.deleted && m.last > seen;
-    const tag = m.deleted ? `Deleted ${esc(fmtAgo(m.deletedAt))}${m.test ? ' (test)' : ''}, no longer on the playlist · ` : m.test ? 'Test only, not on Spotify · ' : '';
+    const tag = m.deleted ? `Deleted ${esc(fmtAgo(m.deletedAt))}${m.test ? ' (test)' : ''} · ` : m.test ? 'Test only · ' : '';
+    const check = m.check === 'checked' ? ' · ✓ Checked' : m.check ? ' · Check needs attention' : '';
     const acts = m.deleted ? (m.kept?.length ? `<p class="note">Kept on the playlist because they're also there as normal songs: ${esc(m.kept.join(', '))}</p>` : '')
       : `<div class="mact"><button class="chip" data-del="${esc(m.key)}">Delete message</button>${!mine && !m.test ? `<button class="chip" data-song="${esc(m.key)}">Just a song, not a message</button>` : ''}</div>`;
-    return `${sep}<div class="msg ${mine ? 'me' : ''}"><details class="bub ${isNew ? 'new' : ''} ${m.test ? 'test' : ''} ${m.deleted ? 'gone' : ''}">
+    return `${sep}<div class="msg ${mine ? 'me' : ''}"><details data-message="${esc(m.key)}" ${open.has(m.key) ? "open" : ""} class="bub ${isNew ? 'new' : ''} ${m.test ? 'test' : ''} ${m.deleted ? 'gone' : ''}">
       <summary style="list-style:none;cursor:pointer"><p class="say">${m.tracks.map(t => `<span>${esc(t.name)}</span>`).join('')}</p>
-      <div class="meta">${tag}${esc(nameOf(m.by))} · ${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''} · tap for list</div></summary>
+      <div class="meta">${tag}${esc(nameOf(m.by))} · ${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''}${check}</div></summary>
       <ol class="tracks">${m.tracks.map(t => `<li><b>${esc(t.name)}</b> <span>${esc(t.artist)}</span>${t.id ? `<a href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Play</a>` : ''}</li>`).join('')}</ol>
+      ${m.check && m.check !== 'checked' ? `<p class="note">${esc(m.check)}</p>` : ''}
       ${acts}
     </details></div>`;
   }).join('');
 }
-$('#vInbox').addEventListener('click', ev => {
-  const w = ev.target.closest('[data-w]');
-  if (w) { LS.set('watch', LS.get('watch', []).map(x => x.id === w.dataset.w ? { ...x, fresh: '' } : x)); setTimeout(renderInbox, 300); return; }
-  const d = ev.target.closest('[data-del]');
-  if (d) {
-    const m = state.msgMap.get(d.dataset.del); if (!m) return;
-    if (!isTest() && !m.test && !canWrite()) { toast('Sign in again (Settings) to allow changes to the playlist'); return; }
-    enqueue({ type: 'del', key: m.key, by: m.by, first: m.first, last: m.last, isTest: !!m.test, tkeys: m.tracks.map(keyOf), tracks: m.tracks.map(slimT),
-      label: 'Delete “' + m.tracks.map(t => t.name).join(' · ').slice(0, 70) + '”' });
+$('#vInbox').addEventListener('click', async ev => {
+  const watch = ev.target.closest('[data-w]');
+  if (watch) {
+    api('/watch/' + watch.dataset.w + '/seen', 'POST').then(() => refresh()).catch(err => toast(err.message));
     return;
   }
-  const s = ev.target.closest('[data-song]');
-  if (s) {
-    const m = state.msgMap.get(s.dataset.song); if (!m) return;
-    const k = 'songKeys:' + state.pid, set = new Set(LS.get(k, []));
-    m.tracks.forEach(t => set.add(keyOf(t))); LS.set(k, [...set]); state.songKeys = set;
-    renderInbox(); toast('Moved to playlist songs');
-  }
+  const button = ev.target.closest('[data-del], [data-song]');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (button.dataset.del) await enqueue({ type: 'del', key: button.dataset.del });
+    else {
+      await api('/messages/' + encodeURIComponent(button.dataset.song) + '/song', 'POST');
+      await refresh();
+      toast('Moved to playlist songs');
+    }
+  } catch (err) { toast(err.message); }
+  finally { button.disabled = false; }
 });
 
-/* ---------- stand-down queue: adds and deletes wait, and can be cancelled ---------- */
-const standDown = () => +LS.get('standDown', 60);
-const pend = () => LS.get('pending', []);
-function setPend(a) { LS.set('pending', a); renderPending(); }
-function enqueue(op) {
-  op.id = rand(10); op.pid = state.pid; op.due = Date.now() + standDown() * 1000;
-  setPend(pend().concat(op));
-  if (!standDown()) tick();
-  else toast((op.type === 'add' ? 'Sending' : 'Deleting') + ' in ' + fmtSecs(standDown()) + '. Cancel at the top if you change your mind.', 4000);
+const standDown = () => state.settings.standDownSec ?? 60;
+const fmtSecs = s => s >= 3600 ? Math.round(s / 3600) + ' h' :
+  s >= 60 ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : Math.max(0, Math.ceil(s)) + ' s';
+async function enqueue(op, id = crypto.randomUUID()) {
+  const queued = await api('/queue', 'POST', { ...op, id, pid: state.pid, test: isTest() });
+  state.queue = state.queue.filter(o => o.id !== queued.id).concat(queued);
+  renderPending();
+  toast(queued.due > Date.now() ? 'Queued. You can cancel from Messages.' : 'Queued for the next background check');
+  refreshSoon();
 }
-const fmtSecs = s => s >= 3600 ? Math.round(s / 3600) + ' h' : s >= 60 ? Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0') : Math.max(0, Math.round(s)) + ' s';
+let pendingContent;
 function renderPending() {
-  const a = pend(), el = $('#pending');
-  el.classList.toggle('hide', !a.length);
-  el.innerHTML = a.map(o => `<div class="prow"><div><b>${esc(o.label)}</b><small data-due="${o.due}">${o.err ? 'Retrying: ' + esc(o.err) : ''}</small></div>
-    <button class="chip" data-pnow="${esc(o.id)}">Do it now</button><button class="chip" data-pcancel="${esc(o.id)}">Cancel</button></div>`).join('');
+  const active = state.queue.filter(o => ['pending','running','verifying'].includes(o.status)).sort((a,b) => a.due-b.due);
+  const signature = JSON.stringify(active);
+  if (signature === pendingContent) return;
+  pendingContent = signature;
+  const el = $('#pending');
+  el.classList.toggle('hide', !active.length || state.view === 'vLogin');
+  el.innerHTML = active.map(o => `<div class="prow"><div><b>${esc(o.label)}</b><small data-due="${o.due}" data-test="${o.test}" data-status="${o.status}"></small></div>
+    ${o.status === 'pending' ? `<button class="chip" data-id="${esc(o.id)}" data-action="now">Do it now</button><button class="chip" data-id="${esc(o.id)}" data-action="cancel">Cancel</button>` : ''}</div>`).join('');
   renderPendingTimes();
 }
 function renderPendingTimes() {
-  document.querySelectorAll('#pending [data-due]').forEach(s => { if (!s.textContent.startsWith('Retrying')) s.textContent = (isTest() ? 'Test mode · ' : '') + 'in ' + fmtSecs((+s.dataset.due - Date.now()) / 1000); });
+  document.querySelectorAll('#pending [data-due]').forEach(s => {
+    const delay = (+s.dataset.due - Date.now()) / 1000;
+    const status = s.dataset.status;
+    s.textContent = (s.dataset.test === 'true' ? 'Test · ' : '') + (status === 'verifying' ? 'Checking' :
+      status === 'running' ? 'Running' : delay > 0 ? 'in ' + fmtSecs(delay) : 'Waiting for background check');
+  });
 }
-$('#pending').addEventListener('click', ev => {
-  const c = ev.target.closest('[data-pcancel]'); if (c) { setPend(pend().filter(o => o.id !== c.dataset.pcancel)); toast('Cancelled'); return; }
-  const n = ev.target.closest('[data-pnow]'); if (n) { setPend(pend().map(o => o.id === n.dataset.pnow ? { ...o, due: 0 } : o)); tick(); }
+$('#pending').addEventListener('click', async ev => {
+  const button = ev.target.closest('[data-action]');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api('/queue/' + button.dataset.id + '/' + button.dataset.action, 'POST');
+    if (button.dataset.action === 'cancel') toast('Cancelled');
+    await refresh();
+    refreshSoon();
+  } catch (err) { toast(err.message); }
+  finally { button.disabled = false; }
 });
-// Returns '' when the check after the change passes, otherwise what went wrong.
-async function runOp(op) {
-  if (op.type === 'add') {
-    if (isTest()) {
-      const k = 'testSent:' + op.pid; LS.set(k, LS.get(k, []).concat({ at: Date.now(), tracks: op.tracks }));
-      return LS.get(k, []).at(-1)?.tracks?.map(t => t.uri).join() === op.uris.join() ? '' : 'the test message was not saved';
-    }
-    await addTracks(op.pid, op.uris);
-    const tail = (await loadItems(op.pid)).slice(-op.uris.length).map(t => t.uri);
-    return tail.join() === op.uris.join() ? '' : 'the songs at the end of the playlist are not the ones sent, in that order';
-  }
-  await deleteMsg(op);
-  if (isTest() || op.isTest) return '';
-  const left = new Set((await loadItems(op.pid)).map(keyOf));
-  return op.tkeys.some(k => left.has(k) && !(LS.get('archive:' + op.pid, []).at(-1)?.kept || []).length) ? 'some songs are still on the playlist' : '';
+let refreshTimer;
+function refreshSoon() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => { if (!document.hidden) refresh().catch(() => {}); }, 1800);
 }
-let ticking = false;
-async function tick() {
-  if (ticking || !state.me) { renderPendingTimes(); return; }
-  const due = pend().filter(o => o.due <= Date.now());
-  if (!due.length) { renderPendingTimes(); return; }
-  ticking = true;
-  for (const op of due) {
-    try {
-      const problem = await runOp(op);
-      setPend(pend().filter(o => o.id !== op.id));
-      if (problem) toast('Done, but the check found a problem: ' + problem + '. Open Spotify to look.', 9000);
-      else toast('✓ Checked: ' + (op.type === 'add' ? (isTest() ? 'test message saved here, nothing added to Spotify' : 'songs are on the playlist in the right order') : 'message deleted' + (isTest() || op.isTest ? ' (test, Spotify unchanged)' : ' from the playlist, kept here')), 5000);
-    } catch (e) {
-      setPend(pend().map(o => o.id === op.id ? { ...o, err: e.message, due: Date.now() + 60000 } : o));
-      toast('Could not ' + (op.type === 'add' ? 'send' : 'delete') + ': ' + e.message, 5000);
-    }
-  }
-  ticking = false;
-  await refresh(true);
-  if (state.view === 'vInbox') renderInbox();
-}
-async function deleteMsg(op) {
-  const rec = { key: op.key, by: op.by, first: op.first, last: op.last, tracks: op.tracks, deletedAt: Date.now(), test: !!(op.isTest || isTest()), kept: [] };
-  if (op.isTest) {
-    LS.set('testSent:' + op.pid, LS.get('testSent:' + op.pid, []).filter(t => 'test|' + t.at !== op.key));
-  } else if (isTest()) {
-    const k = 'testDel:' + op.pid, set = new Set(LS.get(k, [])); op.tkeys.forEach(x => set.add(x)); LS.set(k, [...set]);
-  } else {
-    // Spotify removes every copy of a track URI, so skip any song that also sits elsewhere in the playlist.
-    const items = await loadItems(op.pid), mine = new Set(op.tkeys);
-    const others = new Set(items.filter(t => !mine.has(keyOf(t))).map(t => t.uri));
-    const uris = [...new Set(items.filter(t => mine.has(keyOf(t))).map(t => t.uri))].filter(u => !others.has(u));
-    rec.kept = op.tracks.filter(t => others.has(t.uri)).map(t => t.name);
-    for (let i = 0; i < uris.length; i += 100) {
-      const part = uris.slice(i, i + 100);
-      try { await api(`/playlists/${op.pid}/items`, { method: 'DELETE', body: JSON.stringify({ items: part.map(uri => ({ uri })) }) }); }
-      catch (e) { if ([400, 403, 404].includes(e.status)) await api(`/playlists/${op.pid}/tracks`, { method: 'DELETE', body: JSON.stringify({ tracks: part.map(uri => ({ uri })) }) }); else throw e; }
-    }
-  }
-  const k = 'archive:' + op.pid; LS.set(k, LS.get(k, []).concat(rec));
-}
-
-/* ---------- watching other people's playlists ---------- */
-const parsePl = s => (String(s).match(/playlist[/:]([A-Za-z0-9]{22})/) || String(s).trim().match(/^([A-Za-z0-9]{22})$/) || [])[1];
-async function fetchPl(id) {
-  const j = await api(`/playlists/${id}?fields=snapshot_id,name,owner(display_name,id),tracks(total),items(total)`);
-  return { snap: j.snapshot_id, name: j.name, owner: j.owner?.display_name || j.owner?.id || '', total: j.items?.total ?? j.tracks?.total ?? null };
-}
-async function pollWatch() {
-  const list = LS.get('watch', []); if (!list.length || !state.me) return;
-  let changed = false;
-  for (const w of list) {
-    try {
-      const p = await fetchPl(w.id);
-      if (w.snap && p.snap !== w.snap) {
-        const added = (p.total != null && w.total != null) ? p.total - w.total : null;
-        if (added === null || added > 0) {
-          const msg = added ? `${added} new song${added > 1 ? 's' : ''}` : 'Updated';
-          w.fresh = msg; w.changedAt = Date.now();
-          notify(`${p.name}: ${msg}`, `${p.owner}'s playlist has new additions`, 'watch-' + w.id);
-        }
-        changed = true;
-      }
-      Object.assign(w, { snap: p.snap, name: p.name, owner: p.owner, total: p.total });
-    } catch (e) { console.warn('watch', w.id, e); }
-  }
-  LS.set('watch', list);
-  if (changed && state.view === 'vInbox') renderInbox();
-}
-async function notify(title, body, tag) {
-  if (document.visibilityState === 'visible') { toast(title, 5000); return; }
-  try {
-    if (Notification.permission === 'granted') {
-      const reg = await navigator.serviceWorker?.ready;
-      const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag, renotify: true };
-      reg ? reg.showNotification(title, opts) : new Notification(title, opts);
-    }
-  } catch {}
-}
-
-async function refresh(force) {
-  if (!state.me || !state.pid) return;
-  try {
-    const snap = await getSnap(state.pid);
-    $('#hSub').textContent = state.plName || 'Shared playlist';
-    if (!force && snap === state.snap) return;
-    const before = state.items.length ? newCount() : -1;
-    state.items = await loadItems(state.pid);
-    state.snap = snap;
-    if (!LS.get(seenKey(), 0)) LS.set(seenKey(), Math.max(0, ...state.items.map(t => t.ts)));
-    classify();
-    await lookupNames();
-    const after = newCount();
-    if (before >= 0 && after > before) {
-      const seen = LS.get(seenKey(), 0);
-      const fresh = state.items.filter(t => t.by !== state.me.id && t.ts > seen);
-      notify(nameOf(fresh[0]?.by) + ' sent a message', fresh.map(t => t.name).join(' · '), 'new-msg');
-    }
-    if (state.view === 'vInbox') { renderInbox(); markSeen(); window.scrollTo(0, document.body.scrollHeight); }
-    updateBadge();
-  } catch (e) { if (force) toast(e.message); console.warn(e); }
+let stateRequest = 0;
+async function refresh() {
+  const seq = ++stateRequest;
+  const data = await api('/state');
+  if (seq !== stateRequest) return;
+  Object.assign(state, data, { pid: data.settings.pid || '' });
+  renderPending();
+  if (state.view === 'vInbox') { renderInbox(); markSeen(); }
+  updateBadge();
+  $('#hSub').textContent = state.plName || 'Shared playlist';
 }
 
 /* ---------- song finding ---------- */
-const SC = LS.get('scache', {});
-const slim = t => ({ id: t.id, uri: t.uri, name: t.name, artist: (t.artists || []).map(a => a.name).join(', '), img: t.album?.images?.at(-1)?.url || '', album: t.album?.name || '', ms: t.duration_ms || 0, explicit: !!t.explicit });
+const SC = new Map();
 async function search(phrase) {
   const k = norm(phrase);
   if (!k) return { exact: [], loose: [] };
-  const c = SC[k];
+  const c = SC.get(k);
   if (c && Date.now() - c.t < 14 * 864e5) return c;
   const clean_ = phrase.replace(/"/g, '');
   const queries = [`track:"${clean_}"`, `"${clean_}"`, clean_];   // field search first, then broader
@@ -663,9 +556,8 @@ async function search(phrase) {
   const pages = nw <= 2 ? 5 : nw <= 4 ? 2 : 1;
   let res = [], exact = [];
   for (const qs of queries) {
-    const q = encodeURIComponent(qs);
     for (let p = 0; p < pages; p++) {
-      const got = (await api(`/search?type=track&limit=10&offset=${p * 10}&q=${q}`)).tracks?.items || [];
+      const got = await api('/search', 'POST', { phrase: qs, offset: p * 10 });
       res = res.concat(got);
       exact = exact.concat(got.filter(t => t && clean(t.name) === k));
       if (got.length < 10 || exact.length >= 3) break;
@@ -673,12 +565,10 @@ async function search(phrase) {
     if (exact.length) break;
   }
   const seen = new Set();
-  const dedupe = a => a.filter(Boolean).map(slim).filter(t => { const key = norm(t.name + '|' + t.artist); if (seen.has(key)) return false; seen.add(key); return true; });
+  const dedupe = a => a.filter(Boolean).filter(t => { const key = norm(t.name + '|' + t.artist); if (seen.has(key)) return false; seen.add(key); return true; });
   const out = { t: Date.now(), exact: dedupe(exact), loose: [] };
   out.loose = dedupe(res);
-  SC[k] = out;
-  const keys = Object.keys(SC); if (keys.length > 800) keys.slice(0, 200).forEach(x => delete SC[x]);
-  LS.set('scache', SC);
+  SC.set(k, out);
   return out;
 }
 /* ---------- matching order ----------
@@ -686,7 +576,7 @@ async function search(phrase) {
    2 readable short form, e.g. 2 = to, u = you (word swaps, both directions)
    3 slight rewording that means the same (rephrase list)
    4 small filler words (the, is, a…) can be left out
-   5 last resort: a title that contains the word plus extra words (flagged) */
+   5 titles with extra words are offered under Change */
 const DEFAULT_SWAPS = `you = u, ya
 your = ur
 you're = ur
@@ -835,17 +725,13 @@ because|Because|The Beatles
 if|If|Bread`;
 const LIB = new Map(LIBRARY.split('\n').map(l => l.split('|')).map(([w, t, ar]) => [norm(w), { title: t, artist: ar }]));
 async function libLookup(k) {
-  const e = LIB.get(k); if (!e) return null;
-  const ck = 'lib|' + k;
-  if (SC[ck] && Date.now() - SC[ck].t < 30 * 864e5) return SC[ck].hit;
-  let hit = null;
-  try {
-    const q = encodeURIComponent(`track:"${e.title}" artist:"${e.artist}"`);
-    const res = (await api(`/search?type=track&limit=5&q=${q}`)).tracks?.items || [];
-    const t = res.find(x => x && clean(x.name) === clean(e.title));
-    hit = t ? slim(t) : null;
-  } catch {}
-  SC[ck] = { t: Date.now(), hit }; LS.set('scache', SC);
+  const entry = LIB.get(k);
+  if (!entry) return null;
+  const cacheKey = 'lib|' + k;
+  if (SC.has(cacheKey)) return SC.get(cacheKey);
+  const result = await api('/search', 'POST', { phrase: `track:"${entry.title}" artist:"${entry.artist}"` });
+  const hit = result.find(t => clean(t.name) === k && t.artist.split(', ').some(a => norm(a) === norm(entry.artist))) || null;
+  SC.set(cacheKey, hit);
   return hit;
 }
 function parseList(txt, both) {
@@ -858,8 +744,8 @@ function parseList(txt, both) {
   }
   return m;
 }
-const swapMap = () => parseList(LS.get('swaps', DEFAULT_SWAPS), true);
-const rephraseMap = () => parseList(LS.get('rephrase', DEFAULT_REPHRASE), false);
+const swapMap = () => parseList(state.settings.swaps ?? DEFAULT_SWAPS, true);
+const rephraseMap = () => parseList(state.settings.rephrase ?? DEFAULT_REPHRASE, false);
 function variants(ws, map) {
   const words = ws.map(norm), ph = words.join(' ');
   const out = new Set(map.get(ph) || []);
@@ -876,42 +762,37 @@ const containsWord = (title, k) => (' ' + clean(title) + ' ').includes(' ' + k +
 function kindFor(words, t) {
   const k = norm(words.join(' ')), c = clean(t.name);
   if (c === k) return { kind: 'exact' };
+  if (containsWord(t.name, k)) return { kind: 'extra' };
   if (variants(words, swapMap()).includes(c)) return { kind: 'swap', via: c };
   if (variants(words, rephraseMap()).includes(c)) return { kind: 'reword', via: c };
-  if (containsWord(t.name, k)) return { kind: 'extra' };
-  return { kind: 'reword', via: c, chosen: true };
+  return { kind: 'changed' };
 }
-const learned = () => LS.get('learn', {});
-function learnPick(phrase, t, kind) {
-  const k = norm(phrase); if (!k || !t || kind === 'extra') return;
-  const L = learned(), cur = L[k];
-  L[k] = { ...t, n: (cur && cur.uri === t.uri ? cur.n : 0) + 1, at: Date.now() };
-  LS.set('learn', L);
+const learned = () => state.learn;
+async function learnPick(phrase, track, kind) {
+  if (!['exact', 'swap', 'reword'].includes(kind)) return;
+  await api('/learn', 'POST', { phrase, track, kind });
+  const k = norm(phrase), previous = state.learn[k];
+  state.learn[k] = { ...track, n: (previous?.uri === track.uri ? previous.n : 0) + 1 };
 }
 const prog = txt => { $('#progress').textContent = txt; };
-async function findFor(ws) {
+async function findFor(ws, kind) {
   const phrase = ws.join(' '), k = norm(phrase);
   const fav = learned()[k];
-  if (fav) { const kf = kindFor(ws, fav); if (kf.kind !== 'extra') return { words: ws, opts: [fav], i: 0, ...kf, learned: true }; }
-  prog(`Looking for a song called “${phrase}”…`);
-  const lib = await libLookup(k);
-  const r = await search(phrase);
-  const ex = (lib ? [lib] : []).concat(r.exact.filter(t => !lib || t.uri !== lib.uri));
-  if (ex.length) return { words: ws, opts: ex, i: 0, kind: 'exact', lib: !!lib };
-  for (const v of variants(ws, swapMap())) {
-    prog(`Trying “${v}” for “${phrase}”…`);
-    const rv = await search(v);
-    if (rv.exact.length) return { words: ws, opts: rv.exact, i: 0, kind: 'swap', via: v };
+  if (fav && kindFor(ws, fav).kind === kind) return { words: ws, opts: [fav], i: 0, ...kindFor(ws, fav), learned: true };
+  if (kind === 'exact') {
+    prog(`Looking for a song called “${phrase}”…`);
+    const lib = await libLookup(k);
+    if (lib) return { words: ws, opts: [lib], i: 0, kind, lib: true };
+    const { exact } = await search(phrase);
+    return exact.length ? { words: ws, opts: exact, i: 0, kind } : null;
   }
-  return null;
-}
-async function rephraseFor(ws) {
-  for (const v of variants(ws, rephraseMap())) {
-    prog(`Rewording “${ws.join(' ')}” as “${v}”…`);
-    const lib = await libLookup(v);
-    const rv = await search(v);
-    const ex = (lib ? [lib] : []).concat(rv.exact.filter(t => !lib || t.uri !== lib.uri));
-    if (ex.length) return { words: ws, opts: ex, i: 0, kind: 'reword', via: v };
+  const map = kind === 'swap' ? swapMap() : rephraseMap();
+  for (const v of variants(ws, map)) {
+    prog(`Trying “${v}” for “${phrase}”…`);
+    const lib = kind === 'reword' ? await libLookup(v) : null;
+    const exact = lib ? [lib] : (await search(v)).exact;
+    const options = exact.filter(t => kindFor(ws, t).kind === kind);
+    if (options.length) return { words: ws, opts: options, i: 0, kind, via: v };
   }
   return null;
 }
@@ -919,8 +800,12 @@ async function match(words, maxLen = MAXLEN) {
   const segs = []; let i = 0;
   while (i < words.length) {
     let found = null;
-    for (let len = Math.min(maxLen, words.length - i); len >= 1 && !found; len--) found = await findFor(words.slice(i, i + len));
-    for (let len = Math.min(3, maxLen, words.length - i); len >= 1 && !found; len--) found = await rephraseFor(words.slice(i, i + len));
+    for (const kind of ['exact', 'swap', 'reword']) {
+      for (let len = Math.min(maxLen, words.length - i); len >= 1 && !found; len--) {
+        found = await findFor(words.slice(i, i + len), kind);
+      }
+      if (found) break;
+    }
     if (!found && DROPPABLE.has(norm(words[i]))) found = { words: [words[i]], opts: [], i: 0, kind: 'dropped' };
     if (!found) {
       const w = [words[i]], k = norm(words[i]);
@@ -942,19 +827,24 @@ function readCheck() {
   if (covered.join(' ') !== words.join(' ')) issues.push({ lvl: 'bad', t: 'The song list no longer matches your message. Tap Find songs again.' });
   for (const s of state.segs) {
     const t = s.opts[s.i], w = s.words.join(' ');
-    if (s.kind === 'dropped') { issues.push({ lvl: 'info', t: `Left out “${w}”` }); continue; }
-    if (!t) { issues.push({ lvl: 'bad', t: `No song for “${w}”. Tap Change to pick one, or Leave out.` }); continue; }
+    if (s.kind === 'dropped') {
+      const allowed = s.words.every(word => DROPPABLE.has(norm(word)));
+      issues.push({ lvl: allowed ? 'info' : 'bad', t: allowed ? `Left out “${w}”` : `Leaving out “${w}” changes your message` });
+      continue;
+    }
+    if (!t) { issues.push({ lvl: 'bad', t: `No song for “${w}”. Tap Change to pick one.` }); continue; }
     const kf = kindFor(s.words, t);
     if (kf.kind === 'exact') continue;
     if (kf.kind === 'swap') issues.push({ lvl: 'info', t: `“${w}” written as “${t.name}”` });
     else if (kf.kind === 'reword') issues.push({ lvl: 'info', t: `“${w}” reworded as “${t.name}”` });
-    else issues.push({ lvl: 'warn', t: `“${t.name}” has extra words for “${w}”` });
+    else if (kf.kind === 'extra' && s.manualUri === t.uri) issues.push({ lvl: 'warn', t: `“${t.name}” has extra words for “${w}”` });
+    else issues.push({ lvl: 'bad', t: `“${t.name}” changes the message for “${w}”` });
   }
   const bad = issues.some(x => x.lvl === 'bad'), warn = issues.some(x => x.lvl === 'warn');
   return { issues, bad, warn, head: bad ? 'Not readable yet' : warn ? 'Readable, but some titles have extra words' : issues.length ? 'Reads correctly, with small changes' : 'Reads exactly as you typed it' };
 }
-function saveDraft() { LS.set('draftSegs', state.segs); LS.set('draftText', $('#msg').value); }
-const KIND_LABEL = { exact: '', swap: 'short form', reword: 'reworded', dropped: 'left out', extra: 'title has extra words', missing: 'no song yet' };
+function saveDraft() { LS.set('draftSegsV5', state.segs); LS.set('draftText', $('#msg').value); }
+const KIND_LABEL = { exact: '', swap: 'short form', reword: 'reworded', dropped: 'left out', extra: 'title has extra words', missing: 'no song yet', changed: 'changes the message' };
 const fmtMs = ms => ms ? Math.floor(ms / 60000) + ':' + String(Math.round(ms / 1000) % 60).padStart(2, '0') : '';
 function renderPreview() {
   const picked = state.segs.filter(s => s.opts.length && s.kind !== 'dropped').map(s => s.opts[s.i]);
@@ -972,20 +862,20 @@ function renderSegs() {
   $('#segs').innerHTML = state.segs.map((s, n) => {
     const t = s.kind === 'dropped' ? null : s.opts[s.i];
     const kind = t ? kindFor(s.words, t).kind : s.kind === 'dropped' ? 'dropped' : 'missing';
-    const cls = kind === 'missing' ? 'bad' : kind === 'extra' ? 'warn' : kind === 'dropped' ? 'drop' : '';
+    const cls = ['missing','changed'].includes(kind) ? 'bad' : kind === 'extra' ? 'warn' : kind === 'dropped' ? 'drop' : '';
     const words = s.words.join(' ');
     const tags = [s.learned ? 'your usual song' : '', s.lib && kind === 'exact' ? 'from the song library' : '', KIND_LABEL[kind]].filter(Boolean).join(' · ');
     return `<li class="seg ${cls}" data-n="${n}">
       <div class="n">${n + 1}</div>
       ${t?.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
-      <div class="t"><b>${t ? esc(t.name) : kind === 'dropped' ? '(left out)' : 'No song found'}</b><span>${t ? esc(t.artist) : kind === 'dropped' ? 'Not needed to read the message' : s.sugg?.length ? 'No exact title. Closest has extra words: “' + esc(s.sugg[0].name) + '”. Tap Change to see options, or Leave out.' : 'No exact title. Tap Change to try other words, or Leave out.'}</span>
+      <div class="t"><b>${t ? esc(t.name) : kind === 'dropped' ? '(left out)' : 'No song found'}</b><span>${t ? esc(t.artist) : kind === 'dropped' ? 'Not needed to read the message' : s.sugg?.length ? 'Extra-word suggestions are under Change.' : 'No exact title. Tap Change to search.'}</span>
         <em>for “${esc(words)}”${tags ? ' · ' + esc(tags) : ''}</em></div>
       <div class="acts">
         ${t && s.opts.length > 1 ? `<button class="chip" data-a="ver">Other version ${s.i + 1}/${s.opts.length}</button>` : ''}
         ${s.words.length > 1 ? '<button class="chip" data-a="split">Split</button>' : ''}
         ${n < state.segs.length - 1 ? '<button class="chip" data-a="join">Join with next</button>' : ''}
         <button class="chip" data-a="chg">Change</button>
-        ${kind === 'dropped' ? '<button class="chip" data-a="redo">Find a song</button>' : '<button class="chip" data-a="drop">Leave out</button>'}
+        ${kind === 'dropped' ? '<button class="chip" data-a="redo">Find a song</button>' : s.words.every(word => DROPPABLE.has(norm(word))) ? '<button class="chip" data-a="drop">Leave out</button>' : ''}
       </div>
       ${s.chg ? `<div class="chg"><label for="cq${n}" style="margin-top:0">Search for a different title</label>
         <div class="row" style="flex-wrap:nowrap"><input type="text" id="cq${n}" value="${esc(s.chg.q)}"><button class="btn small" data-a="cgo">Search</button></div>
@@ -997,7 +887,7 @@ function renderSegs() {
   $('#check').innerHTML = `<b>${chk.bad ? '✕' : chk.warn ? '!' : '✓'} ${esc(chk.head)}</b>${chk.issues.length ? '<ul>' + chk.issues.map(x => `<li class="${x.lvl}">${esc(x.t)}</li>`).join('') + '</ul>' : ''}`;
   const count = state.segs.filter(s => s.opts.length && s.kind !== 'dropped').length;
   const sb = $('#sendBtn');
-  sb.disabled = chk.bad || !count || !state.pid;
+  sb.disabled = chk.bad || !count || !state.pid || (!isTest() && !state.connected);
   sb.textContent = chk.bad ? 'Fix the red parts first' : (chk.warn ? 'Send anyway: ' : '') + (isTest() ? `Test send (${count} song${count === 1 ? '' : 's'}, not added)` : `Add ${count} song${count === 1 ? '' : 's'} to playlist`);
   $('#sendNote').textContent = '';
   renderPreview();
@@ -1013,7 +903,7 @@ async function findSongs() {
 }
 $('#findBtn').addEventListener('click', findSongs);
 $('#clearBtn').addEventListener('click', () => { $('#msg').value = ''; state.segs = []; $('#progress').textContent = ''; renderSegs(); });
-$('#msg').addEventListener('input', () => LS.set('draftText', $('#msg').value));
+$('#msg').addEventListener('input', () => { saveDraft(); if (state.segs.length) renderSegs(); });
 $('#segs').addEventListener('click', async ev => {
   const b = ev.target.closest('button[data-a]'); if (!b) return;
   const li = b.closest('.seg'); const n = +li.dataset.n; const s = state.segs[n]; const a = b.dataset.a;
@@ -1026,8 +916,8 @@ $('#segs').addEventListener('click', async ev => {
     if (a === 'join') {
       const nx = state.segs[n + 1]; const words = s.words.concat(nx.words);
       $('#progress').textContent = `Looking for a song called “${words.join(' ')}”…`;
-      const r = await search(words.join(' '));
-      if (r.exact.length) state.segs.splice(n, 2, { words, opts: r.exact, i: 0, kind: 'exact' });
+      const joined = words.length <= MAXLEN ? await findFor(words, 'exact') : null;
+      if (joined) state.segs.splice(n, 2, joined);
       else toast(`No song is called “${words.join(' ')}”`);
       $('#progress').textContent = '';
     }
@@ -1039,8 +929,10 @@ $('#segs').addEventListener('click', async ev => {
     }
     if (a === 'pick') {
       const t = s.chg.res[+b.dataset.k];
+      if (!t) return;
       const kf = kindFor(s.words, t);
-      learnPick(s.words.join(' '), t, kf.kind);
+      await learnPick(s.words.join(' '), t, kf.kind);
+      s.manualUri = t.uri;
       s.opts = [t].concat(s.opts.filter(o => o.uri !== t.uri)); s.i = 0; s.kind = kf.kind; s.via = kf.via; s.chg = null;
     }
     renderSegs();
@@ -1048,134 +940,253 @@ $('#segs').addEventListener('click', async ev => {
 });
 $('#segs').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('.chg input')) { ev.preventDefault(); ev.target.closest('.chg').querySelector('[data-a=cgo]').click(); } });
 
-async function addTracks(pid, uris) {
-  for (let i = 0; i < uris.length; i += 100) {
-    const body = JSON.stringify({ uris: uris.slice(i, i + 100) });
-    try { await api(`/playlists/${pid}/items`, { method: 'POST', body }); }
-    catch (e) { if (e.status === 404 || e.status === 400 || e.status === 403) await api(`/playlists/${pid}/tracks`, { method: 'POST', body }); else throw e; }
-  }
-}
-$('#sendBtn').addEventListener('click', () => {
+let sendAttempt;
+$('#sendBtn').addEventListener('click', async () => {
   if (readCheck().bad) { toast('Fix the red parts first'); return; }
   const segs = state.segs.filter(s => s.opts.length && s.kind !== 'dropped');
-  const picked = segs.map(s => s.opts[s.i]);
-  if (!picked.length) return;
-  if (!isTest() && !canWrite()) { $('#sendNote').textContent = 'Sign in again (Settings) to allow adding songs.'; return; }
-  segs.forEach(s => learnPick(s.words.join(' '), s.opts[s.i], kindFor(s.words, s.opts[s.i]).kind));
-  enqueue({ type: 'add', uris: picked.map(t => t.uri), tracks: picked.map(t => ({ id: t.id, uri: t.uri, name: t.name, artist: t.artist })),
-    label: 'Send “' + picked.map(t => t.name).join(' · ').slice(0, 70) + '”' });
-  state.segs = []; $('#msg').value = ''; renderSegs();
-  show('vInbox');
+  const tracks = segs.map(s => s.opts[s.i]);
+  if (!tracks.length) return;
+  const button = $('#sendBtn');
+  button.disabled = true;
+  const signature = JSON.stringify([state.pid, isTest(), tracks.map(t => t.uri), $('#msg').value]);
+  if (sendAttempt?.signature !== signature) sendAttempt = { signature, id: crypto.randomUUID() };
+  try {
+    await enqueue({ type: 'add', tracks }, sendAttempt.id);
+    sendAttempt = null;
+    const learned = segs.map(s => learnPick(s.words.join(' '), s.opts[s.i], kindFor(s.words, s.opts[s.i]).kind));
+    Promise.allSettled(learned);
+    state.segs = [];
+    $('#msg').value = '';
+    renderSegs();
+    show('vInbox');
+  } catch (err) {
+    toast(err.message);
+    button.disabled = false;
+  }
 });
 
 /* ---------- settings ---------- */
-let playlists = [];
+let loadedPlaylists = false;
 async function renderSettings() {
-  $('#whoami').textContent = state.me ? `Signed in as ${state.me.display_name || state.me.id}` : '';
-  $('#friendName').value = LS.get('friendName', '');
-  const sel = $('#plSel');
-  if (!playlists.length) { sel.innerHTML = '<option>Loading…</option>'; try { playlists = await loadPlaylists(); } catch (e) { toast(e.message); } }
-  sel.innerHTML = (state.pid ? '' : '<option value="">Choose a playlist</option>') + playlists.map(p => `<option value="${esc(p.id)}" ${p.id === state.pid ? 'selected' : ''}>${esc(p.name)}${p.collaborative ? ' (collaborative)' : ''}</option>`).join('');
-  updateMode();
+  $('#whoami').textContent = state.connected ? 'Signed in as ' + (state.me.display_name || state.me.id) : 'Spotify needs you to sign in again.';
   $('#ver').textContent = APP_VERSION;
+  $('#friendName').value = state.settings.friendName || '';
   $('#standSel').value = String(standDown());
-  $('#swapsIn').value = LS.get('swaps', DEFAULT_SWAPS);
-  $('#rephraseIn').value = LS.get('rephrase', DEFAULT_REPHRASE);
-  renderWatchList(); renderLearnList();
-  $('#notifBtn').textContent = ('Notification' in window && Notification.permission === 'granted') ? 'Alerts are on' : 'Turn on alerts';
-}
-$('#plSel').addEventListener('change', async e => {
-  state.pid = e.target.value; LS.set('pid', state.pid); state.snap = ''; state.items = [];
-  if (state.pid) { await refresh(true); show('vInbox'); }
-});
-function updateMode() {
-  const t = isTest();
-  $('#testBanner').classList.toggle('hide', !t || state.view === 'vLogin');
-  $('#testInfo').textContent = t
-    ? 'On. Reading the playlist, finding songs and the whole compose flow all work, but sending only shows the message here. The app has read-only Spotify access, so it cannot change the playlist.'
-    : 'Off. Sending adds the songs to the shared playlist for real.';
-  $('#testBtn').textContent = t ? 'Turn test mode off (go live)' : 'Turn test mode back on';
-  if (state.segs) renderSegs();
-}
-$('#testBtn').addEventListener('click', () => {
-  const goLive = isTest();
-  try { localStorage.setItem('testMode', goLive ? 'false' : 'true'); } catch {}
+  $('#swapsIn').value = state.settings.swaps ?? DEFAULT_SWAPS;
+  $('#rephraseIn').value = state.settings.rephrase ?? DEFAULT_REPHRASE;
   updateMode();
-  if (goLive && !canWrite()) { toast('Sign in again to give the app permission to add songs', 5000); setTimeout(login, 1200); }
-  else toast(goLive ? 'Live: sending adds songs to Spotify' : 'Test mode on: nothing will be added to Spotify');
-});
-$('#standSel').addEventListener('change', e => { LS.set('standDown', +e.target.value); toast('Stand-down set'); });
-$('#swapsSave').addEventListener('click', () => { LS.set('swaps', $('#swapsIn').value); toast('Word swaps saved'); });
-$('#rephraseSave').addEventListener('click', () => { LS.set('rephrase', $('#rephraseIn').value); toast('Rephrase ideas saved'); });
-$('#rephraseReset').addEventListener('click', () => { LS.del('rephrase'); $('#rephraseIn').value = DEFAULT_REPHRASE; toast('Rephrase ideas reset'); });
-$('#swapsReset').addEventListener('click', () => { LS.del('swaps'); $('#swapsIn').value = DEFAULT_SWAPS; toast('Word swaps reset'); });
-function renderLearnList() {
-  const L = learned(), rows = Object.entries(L).sort((a, b) => b[1].n - a[1].n);
-  $('#learnList').innerHTML = rows.length ? rows.map(([k, t]) => `<li><span><b>${esc(k)}</b> → ${esc(t.name)} <small class="muted">${esc(t.artist)} · used ${t.n}×</small></span><button class="chip" data-forget="${esc(k)}">Forget</button></li>`).join('') : '<li><span class="muted">Nothing yet. Songs you send or pick with Change are remembered here.</span></li>';
-}
-$('#learnList').addEventListener('click', e => { const b = e.target.closest('[data-forget]'); if (!b) return; const L = learned(); delete L[b.dataset.forget]; LS.set('learn', L); renderLearnList(); });
-function renderWatchList() {
-  const w = LS.get('watch', []);
-  $('#watchList').innerHTML = w.map(x => `<li><span><b>${esc(x.name || x.id)}</b> <small class="muted">${esc(x.owner || '')}${x.total != null ? ' · ' + x.total + ' songs' : ''}</small></span><button class="chip" data-unwatch="${esc(x.id)}">Remove</button></li>`).join('');
-}
-$('#watchAdd').addEventListener('click', async () => {
-  const id = parsePl($('#watchIn').value);
-  if (!id) { toast('That doesn’t look like a Spotify playlist link'); return; }
-  const list = LS.get('watch', []);
-  if (list.some(x => x.id === id)) { toast('Already watching that one'); return; }
-  try { const p = await fetchPl(id); list.push({ id, ...p, fresh: '', changedAt: 0 }); LS.set('watch', list); $('#watchIn').value = ''; renderWatchList(); toast('Watching ' + p.name); }
-  catch (e) { toast('Could not open that playlist: ' + e.message); }
-});
-$('#watchList').addEventListener('click', e => { const b = e.target.closest('[data-unwatch]'); if (!b) return; LS.set('watch', LS.get('watch', []).filter(x => x.id !== b.dataset.unwatch)); renderWatchList(); });
-$('#clearTestBtn').addEventListener('click', () => { LS.del('testSent:' + state.pid); LS.del('testDel:' + state.pid); LS.set('archive:' + state.pid, LS.get('archive:' + state.pid, []).filter(a => !a.test)); toast('Test messages cleared'); });
-$('#friendName').addEventListener('input', e => LS.set('friendName', e.target.value.trim()));
-$('#notifBtn').addEventListener('click', async () => {
-  if (!('Notification' in window)) { toast('This browser does not support alerts'); return; }
-  const p = await Notification.requestPermission();
-  toast(p === 'granted' ? 'Alerts are on' : 'Alerts were not allowed'); renderSettings();
-});
-$('#resetLearn').addEventListener('click', () => { LS.del('learn'); for (const k of Object.keys(SC)) delete SC[k]; LS.set('scache', SC); renderLearnList(); toast('Saved songs and search memory cleared'); });
-$('#logoutBtn').addEventListener('click', () => { LS.del('tok'); location.reload(); });
-$('#loginBtn').addEventListener('click', login);
-$('#refreshBtn').addEventListener('click', () => refresh(true).then(() => toast('Up to date')));
-
-/* ---------- one-off cleanup after the matching rules changed (v3) ---------- */
-function migrate() {
-  if (LS.get('rulesV', 0) >= 3) return;
-  const L = learned(), keep = {};
-  for (const [k, t] of Object.entries(L)) { const kf = kindFor(k.split(' '), t); if (kf.kind !== 'extra' && !kf.chosen) keep[k] = t; }
-  LS.set('learn', keep);
-  for (const k of Object.keys(SC)) delete SC[k];
-  LS.set('scache', SC);
-  LS.del('draftSegs');
-  state.segs = [];
-  LS.set('rulesV', 3);
-}
-
-/* ---------- start ---------- */
-async function start() {
-  migrate();
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
-    let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && LS.get('swSeen', 0)) { reloaded = true; location.reload(); } LS.set('swSeen', 1); });
+  renderLearnList();
+  renderWatchList();
+  renderAlerts();
+  renderActivity().catch(() => {});
+  if (state.connected && !loadedPlaylists) {
+    try { state.playlists = await api('/playlists'); loadedPlaylists = true; }
+    catch (err) { toast(err.message); }
   }
-  if (CLIENT_ID.startsWith('__')) { show('vLogin'); $('#loginBtn').disabled = true; $('#loginNote').textContent = 'Setup not finished: the Spotify Client ID has not been added yet.'; return; }
-  try { await handleRedirect(); } catch (e) { toast(e.message, 6000); }
-  if (!LS.get('tok', null)) { show('vLogin'); return; }
-  try { state.me = await api('/me'); } catch (e) { toast(e.message); show('vLogin'); return; }
-  $('#msg').value = LS.get('draftText', '');
+  const current = state.pid && !state.playlists.some(p => p.id === state.pid)
+    ? [{ id: state.pid, name: state.plName || 'Current shared playlist' }] : [];
+  $('#plSel').innerHTML = '<option value="" disabled>Choose a playlist</option>' + current.concat(state.playlists).map(p =>
+    `<option value="${esc(p.id)}">${esc(p.name)}${p.collaborative ? ' (collaborative)' : ''}</option>`).join('');
+  $('#plSel').value = state.pid;
+}
+async function saveSettings(data) {
+  await api('/settings', 'POST', data);
+  await refresh();
+  await renderSettings();
+}
+function updateMode() {
+  $('#testBanner').classList.toggle('hide', !isTest() || state.view === 'vLogin');
+  $('#testInfo').textContent = isTest() ? 'Queued actions use a test copy. Spotify writes are blocked.' : 'Queued sends and deletes change the shared Spotify playlist.';
+  $('#testBtn').textContent = isTest() ? 'Go live' : 'Turn on test mode';
   renderSegs();
-  if (!state.pid) { show('vSettings'); toast('Pick your shared playlist'); return; }
-  show('vInbox'); renderInbox(true);
-  await refresh(true);
-  setInterval(() => refresh(false), POLL);
-  renderPending(); setInterval(tick, 1000);
-  pollWatch(); setInterval(pollWatch, 120000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(false); if (state.view === 'vInbox') markSeen(); } });
 }
+function act(id, event, work) {
+  $(id).addEventListener(event, async e => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try { await work(e); } catch (err) { toast(err.message); }
+    finally { button.disabled = false; }
+  });
+}
+act('#plSel', 'change', async e => {
+  if (!e.target.value) return;
+  await saveSettings({ pid: e.target.value });
+  show('vInbox');
+  refreshSoon();
+});
+act('#testBtn', 'click', async () => {
+  if (isTest()) {
+    if (confirm('Go live? Queued live sends and deletes will change your Spotify playlist.')) await login(true);
+  } else {
+    await saveSettings({ testMode: true });
+    toast('Test mode is on. Pending live actions were cancelled.');
+  }
+});
+act('#standSel', 'change', e => saveSettings({ standDownSec: Number(e.target.value) }));
+act('#friendName', 'change', e => saveSettings({ friendName: e.target.value }));
+act('#swapsSave', 'click', () => saveSettings({ swaps: $('#swapsIn').value }));
+act('#rephraseSave', 'click', () => saveSettings({ rephrase: $('#rephraseIn').value }));
+act('#swapsReset', 'click', () => saveSettings({ swaps: null }));
+act('#rephraseReset', 'click', () => saveSettings({ rephrase: null }));
+act('#clearTestBtn', 'click', async () => {
+  if (!confirm('Clear test messages, deletions, and pending test actions for this playlist?')) return;
+  await api('/test', 'DELETE');
+  await refresh();
+  toast('Test messages cleared');
+});
+function renderLearnList() {
+  const list = Object.entries(learned()).sort((a,b) => b[1].n - a[1].n);
+  $('#learnList').innerHTML = list.length ? list.map(([key,t]) => `<li><span><b>${esc(key)}</b> → ${esc(t.name)}
+    <small class="muted">${esc(t.artist)} · used ${esc(t.n)}×</small></span><button class="chip" data-forget="${esc(key)}">Forget</button></li>`).join('') :
+    '<li><span class="muted">No saved songs yet.</span></li>';
+}
+$('#learnList').addEventListener('click', async e => {
+  const button = e.target.closest('[data-forget]');
+  if (!button) return;
+  button.disabled = true;
+  try { await api('/learn/' + encodeURIComponent(button.dataset.forget), 'DELETE'); await refresh(); renderLearnList(); }
+  catch (err) { toast(err.message); } finally { button.disabled = false; }
+});
+act('#resetLearn', 'click', async () => {
+  if (!confirm('Clear saved songs and the search cache?')) return;
+  await api('/learn', 'DELETE');
+  SC.clear();
+  await refresh();
+  renderLearnList();
+});
+function renderWatchList() {
+  $('#watchList').innerHTML = state.watch.map(w => `<li><span><b>${esc(w.name)}</b>
+    <small class="muted">${esc(w.owner || '')}${w.total != null ? ' · ' + esc(w.total) + ' songs' : ''}${w.problem ? ' · ' + esc(w.problem) : ''}</small></span>
+    <button class="chip" data-unwatch="${esc(w.id)}">Remove</button></li>`).join('');
+}
+act('#watchAdd', 'click', async () => {
+  await api('/watch', 'POST', { link: $('#watchIn').value });
+  $('#watchIn').value = '';
+  await refresh();
+  renderWatchList();
+});
+$('#watchList').addEventListener('click', async e => {
+  const button = e.target.closest('[data-unwatch]');
+  if (!button) return;
+  button.disabled = true;
+  try { await api('/watch/' + button.dataset.unwatch, 'DELETE'); await refresh(); renderWatchList(); }
+  catch (err) { toast(err.message); } finally { button.disabled = false; }
+});
+async function renderAlerts() {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  const subscribed = state.pushEnabled && await reg?.pushManager?.getSubscription();
+  $('#notifBtn').textContent = subscribed ? 'Reconnect alerts' : 'Turn on alerts';
+  $('#pushStatus').textContent = subscribed ? 'Alerts are on for this device.' : 'Allow Chrome notifications for alerts with the app closed.';
+  $('#pushTestBtn').disabled = !subscribed;
+}
+function decodeKey(value) {
+  return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+}
+act('#notifBtn', 'click', async () => {
+  if (!('Notification' in window) || !('PushManager' in window) || !state.vapidPublicKey) {
+    throw new Error('Web Push is unavailable. Check the Worker keys and use Chrome on Android.');
+  }
+  if (await Notification.requestPermission() !== 'granted') throw new Error('Chrome notifications are blocked');
+  const reg = await navigator.serviceWorker.ready;
+  const applicationServerKey = decodeKey(state.vapidPublicKey);
+  let sub = await reg.pushManager.getSubscription();
+  const existingKey = sub?.options.applicationServerKey;
+  if (existingKey && b64url(existingKey) !== b64url(applicationServerKey)) {
+    await sub.unsubscribe();
+    sub = null;
+  }
+  sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+  await api('/push/subscribe', 'POST', { subscription: sub.toJSON() });
+  await refresh();
+  await renderAlerts();
+  toast('Background alerts are on');
+});
+act('#pushTestBtn', 'click', async () => {
+  await api('/push/test', 'POST');
+  toast('Test notification queued');
+});
+async function renderActivity() {
+  const stamp = t => new Date(t).toLocaleString();
+  $('#cronStatus').textContent = state.lastCron ? 'Last background check ' + stamp(state.lastCron.at) +
+    (state.lastCron.problem ? ' · ' + state.lastCron.problem : ' · Success') : 'Waiting for the first background check.';
+  $('#expiryStatus').textContent = state.connected && state.spotifyExpiry
+    ? 'Spotify sign-in due around ' + new Date(state.spotifyExpiry).toLocaleDateString()
+    : 'Spotify sign-in required.';
+  const logs = await api('/log');
+  const problems = state.queue.filter(o => o.status === 'failed' || o.legacy).slice(0, 8);
+  $('#activityList').innerHTML = problems.map(o => `<li><span><b>${esc(o.label)}</b><br>${esc(o.check)}</span></li>`).join('') +
+    logs.map(l => `<li><span><small class="muted">${esc(stamp(l.t))}</small><br>${esc(l.msg)}</span></li>`).join('');
+}
+act('#activityRefresh', 'click', async () => { await refresh(); await renderActivity(); });
+act('#loginBtn', 'click', () => login());
+act('#reconnectBtn', 'click', () => login(!isTest()));
+act('#logoutBtn', 'click', async () => {
+  if (!confirm('Unlink this browser? The Worker will keep checking in the background.')) return;
+  unlink();
+});
+act('#refreshBtn', 'click', async () => {
+  await api('/check', 'POST');
+  await refresh();
+  refreshSoon();
+  toast('Background check requested');
+});
+
+function goToNotification() {
+  const watch = notificationRoute.get('watch');
+  if (/^[A-Za-z0-9]{22}$/.test(watch || '')) {
+    api('/watch/' + watch + '/seen', 'POST').catch(() => {});
+    location.replace('https://open.spotify.com/playlist/' + watch);
+    return;
+  }
+  const message = notificationRoute.get('message');
+  const pid = notificationRoute.get('pid');
+  if (notificationRoute.get('view') === 'settings') show('vSettings');
+  if (message && (!pid || state.pid === pid)) {
+    const key = state.messages.find(m => m.key === message || m.tracks.some(t => keyOf(t) === message))?.key;
+    const target = [...document.querySelectorAll('[data-message]')].find(el => el.dataset.message === key);
+    if (target) {
+      target.open = true;
+      requestAnimationFrame(() => target.scrollIntoView({ block: 'center' }));
+    }
+  }
+  notificationRoute = new URLSearchParams();
+  if (location.search) history.replaceState(null, '', location.pathname);
+}
+
+async function openApp() {
+  await refresh();
+  if (!state.migrated) {
+    await migrateLocal();
+    await refresh();
+  }
+  if (!state.me) { setConnectionView(); return; }
+  $('#msg').value = LS.get('draftText', '');
+  show(state.pid && state.connected ? 'vInbox' : 'vSettings');
+  renderPending();
+  goToNotification();
+  if (state.connected) {
+    await api('/check', 'POST');
+    refreshSoon();
+  }
+}
+async function start() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  }
+  setConnectionView();
+  if (!link) return;
+  try { await handleRedirect(); } catch (e) { toast(e.message, 6000); }
+  try { await openApp(); }
+  catch (e) { $('#loginNote').textContent = e.message; }
+}
+setInterval(() => {
+  if (link && state.me && !document.hidden) refresh().catch(() => {});
+}, 15_000);
+setInterval(renderPendingTimes, 1000);
+document.addEventListener('visibilitychange', () => {
+  if (link && !document.hidden) refresh().catch(() => {});
+});
 start();
-}
 </script>
 </body>
 </html>

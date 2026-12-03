@@ -1,34 +1,61 @@
-const C = 'mixtape-v4';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const C = 'mixtape-v5';
+const SHELL = ['./', './index.html', './material.css', './shared.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const shellUrls = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));
 
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)));
-  self.skipWaiting();
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(C).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys()
-    .then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k))))
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(key => key.startsWith('mixtape-') && key !== C).map(key => caches.delete(key))))
     .then(() => self.clients.claim()));
 });
 
-// Network first for the app's own files, cache as offline fallback. Spotify calls are never cached.
-self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request, { cache: 'no-store' }).then(r => {
-      const cp = r.clone();
-      caches.open(C).then(c => c.put(e.request, cp));
-      return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
-  );
+self.addEventListener('fetch', event => {
+  const canonical = new URL(event.request.url);
+  canonical.search = '';
+  if (event.request.method !== 'GET' || !shellUrls.has(canonical.href)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(C);
+    try {
+      const response = await fetch(event.request, { cache: 'no-store' });
+      if (response.ok && !new URL(event.request.url).search) await cache.put(canonical.href, response.clone());
+      return response;
+    } catch {
+      return await cache.match(canonical.href) || Response.error();
+    }
+  })());
 });
 
-self.addEventListener('notificationclick', e => {
-  e.notification.close();
-  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
-    for (const c of cs) if ('focus' in c) return c.focus();
-    return clients.openWindow('./');
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data?.json() || {}; } catch {}
+  event.waitUntil(self.registration.showNotification(data.title || 'Mixtape Messages', {
+    body: data.body || 'Open Mixtape Messages to check for updates.',
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    tag: data.tag,
+    data: data.route,
   }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = new URL(self.registration.scope);
+  const data = event.notification.data || {};
+  for (const key of ['view', 'pid', 'message', 'watch']) {
+    if (typeof data[key] === 'string') target.searchParams.set(key, data[key]);
+  }
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) {
+      if (!client.url.startsWith(self.registration.scope)) continue;
+      try {
+        const navigated = await client.navigate(target.href);
+        if (navigated) return await navigated.focus();
+      } catch {}
+    }
+    return self.clients.openWindow(target.href);
+  })());
 });
