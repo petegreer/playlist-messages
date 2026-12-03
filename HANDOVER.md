@@ -32,6 +32,18 @@ A phone web app (PWA) that turns a typed message into a sequence of Spotify song
 - **Watch other playlists:** paste links in Settings. Every 2 min the app checks `snapshot_id` and the total; when they change it notifies "N new songs" (or "Updated" if the total isn't returned). In Development mode it can't read the contents of other people's playlists.
 - **Learning:** song picks per phrase (`learn`, from sends and Change picks) are used first next time. Word swaps (`swaps`, editable, with defaults like u = you, 2 = to) are tried when no song has the exact title.
 
+## Matching rules (updated 4 Dec 2026, from Pete's first real test)
+The message must read correctly from the titles. The matcher tries, in order:
+1. An exact title: your usual song (`learn`), then the built-in song library (`LIBRARY`, resolved by searching title and artist), then search (up to 4 pages for short phrases).
+2. Short forms from the word-swaps list, which works in both directions (2 = to, u = you).
+3. Rephrase ideas (`rephrase` list, e.g. happy = glad).
+4. Leaving out small filler words (`DROPPABLE`).
+5. As a last resort, a title containing the word plus extra words (flagged amber).
+Otherwise the part is shown as "no song" (red).
+- `readCheck()` compares the titles with the typed words. Red blocks sending; amber changes the button to "Send anyway".
+- After an add, the app re-reads the playlist and checks the last N URIs match what was sent, in order. After a delete, it checks the songs are gone. The result shows as a ✓ or a problem toast. Failed checks are never retried automatically, so nothing gets added twice.
+- Write has a playlist-style preview: the last 3 songs already there, then the new songs.
+
 ## Ideas not done
 - Smarter segmentation (dynamic programming to minimise the number of songs, or prefer popular songs).
 - Push notifications when the app is closed (would need a server plus Web Push).

@@ -147,6 +147,25 @@ textarea{min-height:96px;resize:vertical}
 .chg li button{width:100%;text-align:left;padding:8px 10px;border:0;border-radius:10px;background:transparent}
 .chg li button:hover{background:var(--panel2)}
 .chg li small{color:var(--mute)}
+#check{margin:12px 0 4px;padding:10px 14px;border-radius:12px;font-size:14px}
+#check:empty{display:none}
+#check ul{margin:6px 0 0;padding-left:18px}#check li{margin:2px 0}
+#check.ok{background:#7ee0b522;border:1px solid var(--ok)}#check.ok b{color:var(--ok)}
+#check.warn{background:#ffc85722;border:1px solid var(--warn)}#check.warn b{color:var(--warn)}
+#check.bad{background:#ff6b6b22;border:1px solid #ff6b6b}#check.bad b{color:#ff8f8f}
+#check li.bad{color:#ff8f8f}#check li.warn{color:var(--warn)}
+.seg.drop{opacity:.55}
+.plist{background:#121212;color:#fff;border-radius:12px;padding:8px 4px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px}
+.ph2,.pr{display:grid;grid-template-columns:28px 40px minmax(0,1fr) minmax(0,.8fr) 44px;gap:10px;align-items:center;padding:6px 8px}
+.ph2{color:#a7a7a7;font-size:12px;border-bottom:1px solid #2a2a2a;margin-bottom:4px}
+.pr{border-radius:6px}.pr.nw{background:#ffffff14}
+.pn{color:#a7a7a7;text-align:right}.pr.nw .pn{color:#1ed760}
+.pr img,.pimg{width:40px;height:40px;border-radius:4px;object-fit:cover;background:#333;display:block}
+.pt b{display:block;font-weight:400;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr.nw .pt b{color:#1ed760}
+.pt small{display:block;color:#a7a7a7;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex{display:inline-block;font-style:normal;font-size:9px;background:#a7a7a7;color:#121212;border-radius:2px;padding:0 4px;margin-right:5px;vertical-align:1px}
+.pa{color:#a7a7a7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pd{color:#a7a7a7;text-align:right}
+@media(max-width:520px){.ph2,.pr{grid-template-columns:24px 40px minmax(0,1fr) 40px}.pa{display:none}}
 #reads{font:700 26px/1.15 Caveat,cursive;margin:6px 0 0}
 #reads span+span::before{content:" · ";opacity:.4}
 </style>
@@ -165,7 +184,11 @@ textarea{min-height:96px;resize:vertical}
   <div class="card hide" id="resultCard">
     <h2>It will read</h2>
     <p id="reads"></p>
+    <div id="check" class="check"></div>
     <ul id="segs"></ul>
+    <h2 style="margin-top:18px">Preview on the playlist</h2>
+    <p class="muted" style="margin:0 0 8px;font-size:14px">The last few songs already there, then your message.</p>
+    <div id="preview" class="plist"></div>
     <div class="row">
       <button class="btn" id="sendBtn">Add to playlist</button>
     </div>
@@ -196,10 +219,13 @@ textarea{min-height:96px;resize:vertical}
   </div>
   <div class="card">
     <h2>Learning</h2>
-    <p class="muted" style="margin:0">Word swaps are tried when no song has the exact title, one per line, like <b>u = you</b>. Your song choices are remembered and used first next time.</p>
+    <p class="muted" style="margin:0">Order tried: exact title → short forms (like <b>2 = to</b>) → rephrase ideas → leave out small words → title with extra words (last resort). One per line. Your song choices are remembered and used first next time.</p>
     <label for="swapsIn">Word swaps</label>
     <textarea id="swapsIn" style="min-height:160px;font-size:15px"></textarea>
     <div class="row" style="display:flex;gap:10px;margin-top:8px"><button class="btn small" id="swapsSave">Save swaps</button><button class="btn ghost small" id="swapsReset">Reset to defaults</button></div>
+    <label for="rephraseIn">Rephrase ideas (tried when there's no exact title or short form)</label>
+    <textarea id="rephraseIn" style="min-height:160px;font-size:15px"></textarea>
+    <div class="row" style="display:flex;gap:10px;margin-top:8px"><button class="btn small" id="rephraseSave">Save rephrase ideas</button><button class="btn ghost small" id="rephraseReset">Reset to defaults</button></div>
     <label>Your usual songs</label>
     <ul class="list" id="learnList"></ul>
   </div>
@@ -363,7 +389,7 @@ async function loadItems(pid) {
   return raw.map(it => {
     const t = it.item || it.track;
     if (!t) return null;
-    return { id: t.id, uri: t.uri, name: t.name, artist: (t.artists || []).map(a => a.name).join(', '), at: it.added_at, ts: Date.parse(it.added_at) || 0, by: it.added_by?.id || '' };
+    return { id: t.id, uri: t.uri, name: t.name, artist: (t.artists || []).map(a => a.name).join(', '), img: t.album?.images?.at(-1)?.url || '', album: t.album?.name || '', ms: t.duration_ms || 0, explicit: !!t.explicit, at: it.added_at, ts: Date.parse(it.added_at) || 0, by: it.added_by?.id || '' };
   }).filter(Boolean);
 }
 async function getSnap(pid) {
@@ -501,11 +527,21 @@ $('#pending').addEventListener('click', ev => {
   const c = ev.target.closest('[data-pcancel]'); if (c) { setPend(pend().filter(o => o.id !== c.dataset.pcancel)); toast('Cancelled'); return; }
   const n = ev.target.closest('[data-pnow]'); if (n) { setPend(pend().map(o => o.id === n.dataset.pnow ? { ...o, due: 0 } : o)); tick(); }
 });
+// Returns '' when the check after the change passes, otherwise what went wrong.
 async function runOp(op) {
   if (op.type === 'add') {
-    if (isTest()) { const k = 'testSent:' + op.pid; LS.set(k, LS.get(k, []).concat({ at: Date.now(), tracks: op.tracks })); }
-    else await addTracks(op.pid, op.uris);
-  } else await deleteMsg(op);
+    if (isTest()) {
+      const k = 'testSent:' + op.pid; LS.set(k, LS.get(k, []).concat({ at: Date.now(), tracks: op.tracks }));
+      return LS.get(k, []).at(-1)?.tracks?.map(t => t.uri).join() === op.uris.join() ? '' : 'the test message was not saved';
+    }
+    await addTracks(op.pid, op.uris);
+    const tail = (await loadItems(op.pid)).slice(-op.uris.length).map(t => t.uri);
+    return tail.join() === op.uris.join() ? '' : 'the songs at the end of the playlist are not the ones sent, in that order';
+  }
+  await deleteMsg(op);
+  if (isTest() || op.isTest) return '';
+  const left = new Set((await loadItems(op.pid)).map(keyOf));
+  return op.tkeys.some(k => left.has(k) && !(LS.get('archive:' + op.pid, []).at(-1)?.kept || []).length) ? 'some songs are still on the playlist' : '';
 }
 let ticking = false;
 async function tick() {
@@ -515,9 +551,10 @@ async function tick() {
   ticking = true;
   for (const op of due) {
     try {
-      await runOp(op);
+      const problem = await runOp(op);
       setPend(pend().filter(o => o.id !== op.id));
-      toast(op.type === 'add' ? (isTest() ? 'Test message shown in Messages, nothing added to Spotify' : 'Message added to the playlist') : 'Message deleted' + (isTest() || op.isTest ? ' (test, Spotify unchanged)' : ' from the playlist, kept here'), 4500);
+      if (problem) toast('Done, but the check found a problem: ' + problem + '. Open Spotify to look.', 9000);
+      else toast('✓ Checked: ' + (op.type === 'add' ? (isTest() ? 'test message saved here, nothing added to Spotify' : 'songs are on the playlist in the right order') : 'message deleted' + (isTest() || op.isTest ? ' (test, Spotify unchanged)' : ' from the playlist, kept here')), 5000);
     } catch (e) {
       setPend(pend().map(o => o.id === op.id ? { ...o, err: e.message, due: Date.now() + 60000 } : o));
       toast('Could not ' + (op.type === 'add' ? 'send' : 'delete') + ': ' + e.message, 5000);
@@ -611,7 +648,7 @@ async function refresh(force) {
 
 /* ---------- song finding ---------- */
 const SC = LS.get('scache', {});
-const slim = t => ({ id: t.id, uri: t.uri, name: t.name, artist: (t.artists || []).map(a => a.name).join(', '), img: t.album?.images?.at(-1)?.url || '' });
+const slim = t => ({ id: t.id, uri: t.uri, name: t.name, artist: (t.artists || []).map(a => a.name).join(', '), img: t.album?.images?.at(-1)?.url || '', album: t.album?.name || '', ms: t.duration_ms || 0, explicit: !!t.explicit });
 async function search(phrase) {
   const k = norm(phrase);
   if (!k) return { exact: [], loose: [] };
@@ -620,8 +657,9 @@ async function search(phrase) {
   const q = encodeURIComponent('track:"' + phrase.replace(/"/g, '') + '"');
   let res = (await api(`/search?type=track&limit=10&q=${q}`)).tracks?.items || [];
   let exact = res.filter(t => t && clean(t.name) === k);
-  if (!exact.length && res.length === 10 && k.split(' ').length <= 3) {
-    const more = (await api(`/search?type=track&limit=10&offset=10&q=${q}`)).tracks?.items || [];
+  const pages = k.split(' ').length <= 2 ? 4 : k.split(' ').length <= 4 ? 2 : 1;
+  for (let p = 1; p < pages && !exact.length && res.length === p * 10; p++) {
+    const more = (await api(`/search?type=track&limit=10&offset=${p * 10}&q=${q}`)).tracks?.items || [];
     res = res.concat(more); exact = more.filter(t => t && clean(t.name) === k);
   }
   const seen = new Set();
@@ -633,92 +671,326 @@ async function search(phrase) {
   LS.set('scache', SC);
   return out;
 }
-/* ---------- learning: favourite song per phrase, and word swaps ---------- */
-const DEFAULT_SWAPS = 'u = you\nur = your, you\'re\nr = are\n2 = to, too\n4 = for\nb = be\nc = see\ny = why\nim = i\'m\nive = i\'ve\ngonna = going to\nwanna = want to\ngotta = got to\nluv = love\ncuz = because, cause\ntho = though\nthru = through\nnite = night\ntonite = tonight\nok = okay\nxx = kiss';
-function swapMap() {
+/* ---------- matching order ----------
+   1 exact title (your usual song, then the song library, then search)
+   2 readable short form, e.g. 2 = to, u = you (word swaps, both directions)
+   3 slight rewording that means the same (rephrase list)
+   4 small filler words (the, is, a…) can be left out
+   5 last resort: a title that contains the word plus extra words (flagged) */
+const DEFAULT_SWAPS = `you = u, ya
+your = ur
+you're = ur
+are = r
+to = 2, too, two
+too = 2, two
+for = 4, four
+be = b
+see = c
+why = y
+okay = ok
+and = &, n
+love = luv
+because = cuz, cause, coz
+though = tho
+through = thru
+night = nite
+tonight = tonite
+going to = gonna
+want to = wanna
+got to = gotta
+kiss = xx
+see you = cya`;
+const DEFAULT_REPHRASE = `hi = hey, hello
+hey = hi, hello
+hello = hi, hey
+bye = goodbye
+goodbye = bye
+thanks = thank you
+thank you = thanks
+happy = glad
+glad = happy
+sad = blue
+love = adore
+tonight = this evening
+evening = night
+night = evening
+sorry = my bad, apologies
+yes = yeah, yep
+no = nope
+good = great, fine
+great = amazing, awesome, good
+amazing = great, awesome
+beautiful = gorgeous, pretty
+pretty = beautiful
+call me = ring me, phone me
+soon = shortly
+always = forever
+forever = always
+home = house
+now = right now
+never = not ever
+really = truly
+very = so
+okay = alright, all right
+alright = okay
+lol = haha
+omg = oh my god
+xx = kisses
+cant = cannot, can not
+dont = do not
+wont = will not
+im = i am
+youre = you are
+its = it is
+whats up = how are you
+how are you = whats up, are you ok
+see you = see ya, see you later
+wait = hold on
+want = need
+need = want
+tired = sleepy`;
+const DROPPABLE = new Set(['a', 'an', 'the', 'is', 'am', 'are', 'was', 'so', 'just', 'very', 'really', 'that', 'of']);
+// Starter library of well-known songs for common words and phrases: words | title | artist.
+const LIBRARY = `hello|Hello|Adele
+goodbye|Goodbye|Spice Girls
+i|i|Kendrick Lamar
+you|You|Radiohead
+love|Love|Lana Del Rey
+i love you|I Love You|Billie Eilish
+miss you|Miss You|The Rolling Stones
+i miss you|I Miss You|blink-182
+sorry|Sorry|Justin Bieber
+thank you|Thank You|Dido
+no|No|Meghan Trainor
+good morning|Good Morning|Kanye West
+good night|Good Night|The Beatles
+today|Today|The Smashing Pumpkins
+yesterday|Yesterday|The Beatles
+always|Always|Bon Jovi
+forever|Forever|Chris Brown
+happy|Happy|Pharrell Williams
+home|Home|Michael Bublé
+call me|Call Me|Blondie
+call me maybe|Call Me Maybe|Carly Rae Jepsen
+stay|Stay|Rihanna
+wait|Wait|M83
+help|Help!|The Beatles
+let it be|Let It Be|The Beatles
+im yours|I'm Yours|Jason Mraz
+crazy|Crazy|Gnarls Barkley
+beautiful|Beautiful|Christina Aguilera
+perfect|Perfect|Ed Sheeran
+easy|Easy|Commodores
+hurt|Hurt|Johnny Cash
+why|Why|Annie Lennox
+here|Here|Alessia Cara
+friends|Friends|Marshmello
+lonely|Lonely|Akon
+smile|Smile|Lily Allen
+on my way|On My Way|Alan Walker
+see you again|See You Again|Wiz Khalifa
+dont worry be happy|Don't Worry Be Happy|Bobby McFerrin
+whats up|What's Up?|4 Non Blondes
+i want you|I Want You|Bob Dylan
+i need you|I Need You|LeAnn Rimes
+kiss me|Kiss Me|Sixpence None The Richer
+dont go|Don't Go|Yazoo
+dont stop|Don't Stop|Fleetwood Mac
+stop|Stop|Spice Girls
+whatever|Whatever|Oasis
+someone like you|Someone Like You|Adele
+without you|Without You|Harry Nilsson
+all of me|All of Me|John Legend
+thinking out loud|Thinking Out Loud|Ed Sheeran
+bad day|Bad Day|Daniel Powter
+friday|Friday|Rebecca Black
+birthday|Birthday|The Beatles
+congratulations|Congratulations|Post Malone
+dreams|Dreams|Fleetwood Mac
+work|Work|Rihanna
+money|Money|Pink Floyd
+drive|Drive|Incubus
+run|Run|Snow Patrol
+time|Time|Pink Floyd
+yeah|Yeah!|Usher
+alright|Alright|Kendrick Lamar
+hey|Hey|Pixies
+hey you|Hey You|Pink Floyd
+gorgeous|Gorgeous|Taylor Swift
+baby|Baby|Justin Bieber
+mine|Mine|Taylor Swift
+me|ME!|Taylor Swift
+i will always love you|I Will Always Love You|Whitney Houston
+because|Because|The Beatles
+if|If|Bread`;
+const LIB = new Map(LIBRARY.split('\n').map(l => l.split('|')).map(([w, t, ar]) => [norm(w), { title: t, artist: ar }]));
+async function libLookup(k) {
+  const e = LIB.get(k); if (!e) return null;
+  const ck = 'lib|' + k;
+  if (SC[ck] && Date.now() - SC[ck].t < 30 * 864e5) return SC[ck].hit;
+  let hit = null;
+  try {
+    const q = encodeURIComponent(`track:"${e.title}" artist:"${e.artist}"`);
+    const res = (await api(`/search?type=track&limit=5&q=${q}`)).tracks?.items || [];
+    const t = res.find(x => x && clean(x.name) === clean(e.title));
+    hit = t ? slim(t) : null;
+  } catch {}
+  SC[ck] = { t: Date.now(), hit }; LS.set('scache', SC);
+  return hit;
+}
+function parseList(txt, both) {
   const m = new Map();
-  for (const line of String(LS.get('swaps', DEFAULT_SWAPS)).split('\n')) {
-    const [l, r] = line.split('=');
-    if (!l || !r) continue;
-    const key = norm(l); if (!key) continue;
-    m.set(key, r.split(',').map(norm).filter(Boolean));
+  const add = (x, y) => { if (!x || !y || x === y) return; if (!m.has(x)) m.set(x, []); if (!m.get(x).includes(y)) m.get(x).push(y); };
+  for (const line of String(txt).split('\n')) {
+    const [l, r] = line.split('='); if (!l || !r) continue;
+    const L = norm(l);
+    for (const R of r.split(',').map(norm).filter(Boolean)) { add(L, R); if (both) add(R, L); }
   }
   return m;
 }
-function variants(words) {
-  const m = swapMap(); let out = [[]];
-  for (const w of words) {
-    const alts = [w].concat(m.get(norm(w)) || []);
-    out = out.flatMap(v => alts.map(a => v.concat(a))).slice(0, 6);
+const swapMap = () => parseList(LS.get('swaps', DEFAULT_SWAPS), true);
+const rephraseMap = () => parseList(LS.get('rephrase', DEFAULT_REPHRASE), false);
+function variants(ws, map) {
+  const words = ws.map(norm), ph = words.join(' ');
+  const out = new Set(map.get(ph) || []);
+  let cur = [[]];
+  for (const w of words) { const alts = [w].concat(map.get(w) || []); cur = cur.flatMap(v => alts.map(x => v.concat(x))).slice(0, 8); }
+  cur.forEach(v => out.add(v.join(' ')));
+  for (let i = 0; i < words.length - 1; i++) {
+    for (const x of map.get(words[i] + ' ' + words[i + 1]) || []) out.add(words.slice(0, i).concat(x, words.slice(i + 2)).join(' '));
   }
-  return out.map(v => v.join(' ')).filter(v => norm(v) !== norm(words.join(' ')));
+  out.delete(ph);
+  return [...out].slice(0, 8);
+}
+const containsWord = (title, k) => (' ' + clean(title) + ' ').includes(' ' + k + ' ');
+function kindFor(words, t) {
+  const k = norm(words.join(' ')), c = clean(t.name);
+  if (c === k) return { kind: 'exact' };
+  if (variants(words, swapMap()).includes(c)) return { kind: 'swap', via: c };
+  if (variants(words, rephraseMap()).includes(c)) return { kind: 'reword', via: c };
+  if (containsWord(t.name, k)) return { kind: 'extra' };
+  return { kind: 'reword', via: c, chosen: true };
 }
 const learned = () => LS.get('learn', {});
-function learnPick(phrase, t) {
-  const k = norm(phrase); if (!k || !t) return;
+function learnPick(phrase, t, kind) {
+  const k = norm(phrase); if (!k || !t || kind === 'extra') return;
   const L = learned(), cur = L[k];
-  L[k] = { id: t.id, uri: t.uri, name: t.name, artist: t.artist, img: t.img || '', n: (cur && cur.uri === t.uri ? cur.n : 0) + 1, at: Date.now() };
+  L[k] = { ...t, n: (cur && cur.uri === t.uri ? cur.n : 0) + 1, at: Date.now() };
   LS.set('learn', L);
+}
+const prog = txt => { $('#progress').textContent = txt; };
+async function findFor(ws) {
+  const phrase = ws.join(' '), k = norm(phrase);
+  const fav = learned()[k];
+  if (fav) { const kf = kindFor(ws, fav); if (kf.kind !== 'extra') return { words: ws, opts: [fav], i: 0, ...kf, learned: true }; }
+  prog(`Looking for a song called “${phrase}”…`);
+  const lib = await libLookup(k);
+  const r = await search(phrase);
+  const ex = (lib ? [lib] : []).concat(r.exact.filter(t => !lib || t.uri !== lib.uri));
+  if (ex.length) return { words: ws, opts: ex, i: 0, kind: 'exact', lib: !!lib };
+  for (const v of variants(ws, swapMap())) {
+    prog(`Trying “${v}” for “${phrase}”…`);
+    const rv = await search(v);
+    if (rv.exact.length) return { words: ws, opts: rv.exact, i: 0, kind: 'swap', via: v };
+  }
+  return null;
+}
+async function rephraseFor(ws) {
+  for (const v of variants(ws, rephraseMap())) {
+    prog(`Rewording “${ws.join(' ')}” as “${v}”…`);
+    const lib = await libLookup(v);
+    const rv = await search(v);
+    const ex = (lib ? [lib] : []).concat(rv.exact.filter(t => !lib || t.uri !== lib.uri));
+    if (ex.length) return { words: ws, opts: ex, i: 0, kind: 'reword', via: v };
+  }
+  return null;
 }
 async function match(words, maxLen = MAXLEN) {
   const segs = []; let i = 0;
-  const L = learned();
   while (i < words.length) {
     let found = null;
-    for (let len = Math.min(maxLen, words.length - i); len >= 1; len--) {
-      const ws = words.slice(i, i + len), phrase = ws.join(' ');
-      const fav = L[norm(phrase)];
-      if (fav) { found = { words: ws, opts: [fav], i: 0, exact: true, learned: true }; break; }
-      $('#progress').textContent = `Looking for a song called “${phrase}”…`;
-      const r = await search(phrase);
-      if (r.exact.length) { found = { words: ws, opts: r.exact, i: 0, exact: true }; break; }
-      for (const v of variants(ws)) {               // try word swaps, e.g. "u" → "you"
-        $('#progress').textContent = `Trying “${v}” for “${phrase}”…`;
-        const rv = await search(v);
-        if (rv.exact.length) { found = { words: ws, opts: rv.exact, i: 0, exact: true, via: v }; break; }
-      }
-      if (found) break;
-      if (len === 1) found = { words: ws, opts: r.loose, i: 0, exact: false };
+    for (let len = Math.min(maxLen, words.length - i); len >= 1 && !found; len--) found = await findFor(words.slice(i, i + len));
+    for (let len = Math.min(3, maxLen, words.length - i); len >= 1 && !found; len--) found = await rephraseFor(words.slice(i, i + len));
+    if (!found && DROPPABLE.has(norm(words[i]))) found = { words: [words[i]], opts: [], i: 0, kind: 'dropped' };
+    if (!found) {
+      const w = [words[i]], k = norm(words[i]);
+      prog(`No exact title for “${words[i]}”, looking for the closest…`);
+      const r = await search(words[i]);
+      const extra = r.loose.filter(t => containsWord(t.name, k)).sort((x, y) => clean(x.name).length - clean(y.name).length);
+      found = extra.length ? { words: w, opts: extra.slice(0, 6), i: 0, kind: 'extra' } : { words: w, opts: [], i: 0, kind: 'missing' };
     }
     segs.push(found); i += found.words.length;
   }
+  prog('');
   return segs;
 }
+/* ---------- readability check: do the titles read back as the message? ---------- */
+function readCheck() {
+  const words = $('#msg').value.split(/\s+/).filter(w => norm(w)).map(norm);
+  const covered = state.segs.flatMap(s => s.words.map(norm));
+  const issues = [];
+  if (covered.join(' ') !== words.join(' ')) issues.push({ lvl: 'bad', t: 'The song list no longer matches your message. Tap Find songs again.' });
+  for (const s of state.segs) {
+    const t = s.opts[s.i], w = s.words.join(' ');
+    if (s.kind === 'dropped') { issues.push({ lvl: 'info', t: `Left out “${w}”` }); continue; }
+    if (!t) { issues.push({ lvl: 'bad', t: `No song for “${w}”. Tap Change to pick one, or Leave out.` }); continue; }
+    const kf = kindFor(s.words, t);
+    if (kf.kind === 'exact') continue;
+    if (kf.kind === 'swap') issues.push({ lvl: 'info', t: `“${w}” written as “${t.name}”` });
+    else if (kf.kind === 'reword') issues.push({ lvl: 'info', t: `“${w}” reworded as “${t.name}”` });
+    else issues.push({ lvl: 'warn', t: `“${t.name}” has extra words for “${w}”` });
+  }
+  const bad = issues.some(x => x.lvl === 'bad'), warn = issues.some(x => x.lvl === 'warn');
+  return { issues, bad, warn, head: bad ? 'Not readable yet' : warn ? 'Readable, but some titles have extra words' : issues.length ? 'Reads correctly, with small changes' : 'Reads exactly as you typed it' };
+}
 function saveDraft() { LS.set('draftSegs', state.segs); LS.set('draftText', $('#msg').value); }
+const KIND_LABEL = { exact: '', swap: 'short form', reword: 'reworded', dropped: 'left out', extra: 'title has extra words', missing: 'no song yet' };
+const fmtMs = ms => ms ? Math.floor(ms / 60000) + ':' + String(Math.round(ms / 1000) % 60).padStart(2, '0') : '';
+function renderPreview() {
+  const picked = state.segs.filter(s => s.opts.length && s.kind !== 'dropped').map(s => s.opts[s.i]);
+  const before = state.items.slice(-3);
+  const row = (t, n, isNew) => `<div class="pr ${isNew ? 'nw' : ''}"><span class="pn">${n}</span>${t.img ? `<img src="${esc(t.img)}" alt="">` : '<i class="pimg"></i>'}<span class="pt"><b>${esc(t.name)}</b><small>${t.explicit ? '<em class="ex">E</em>' : ''}${esc(t.artist)}</small></span><span class="pa">${esc(t.album || '')}</span><span class="pd">${esc(fmtMs(t.ms))}</span></div>`;
+  const start = state.items.length - before.length;
+  $('#preview').innerHTML = `<div class="ph2"><span>#</span><span></span><span>Title</span><span class="pa">Album</span><span class="pd">⏱</span></div>`
+    + before.map((t, k) => row(t, start + k + 1, false)).join('')
+    + picked.map((t, k) => row(t, state.items.length + k + 1, true)).join('');
+}
 function renderSegs() {
   const card = $('#resultCard');
   card.classList.toggle('hide', !state.segs.length);
-  $('#reads').innerHTML = state.segs.filter(s => s.opts.length).map(s => `<span>${esc(s.opts[s.i].name)}</span>`).join('');
+  $('#reads').innerHTML = state.segs.filter(s => s.opts.length && s.kind !== 'dropped').map(s => `<span>${esc(s.opts[s.i].name)}</span>`).join('');
   $('#segs').innerHTML = state.segs.map((s, n) => {
-    const t = s.opts[s.i];
-    const cls = !t ? 'bad' : s.exact ? '' : 'warn';
+    const t = s.kind === 'dropped' ? null : s.opts[s.i];
+    const kind = t ? kindFor(s.words, t).kind : s.kind === 'dropped' ? 'dropped' : 'missing';
+    const cls = kind === 'missing' ? 'bad' : kind === 'extra' ? 'warn' : kind === 'dropped' ? 'drop' : '';
     const words = s.words.join(' ');
+    const tags = [s.learned ? 'your usual song' : '', s.lib && kind === 'exact' ? 'from the song library' : '', KIND_LABEL[kind]].filter(Boolean).join(' · ');
     return `<li class="seg ${cls}" data-n="${n}">
       <div class="n">${n + 1}</div>
       ${t?.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
-      <div class="t"><b>${t ? esc(t.name) : 'No song found'}</b><span>${t ? esc(t.artist) : 'Tap Change to try other words'}</span>
-        <em>for “${esc(words)}”${s.learned ? ' · your usual song' : ''}${s.via ? ' · via “' + esc(s.via) + '”' : ''}${t && !s.exact ? ' · no exact title, closest match' : ''}</em></div>
+      <div class="t"><b>${t ? esc(t.name) : kind === 'dropped' ? '(left out)' : 'No song found'}</b><span>${t ? esc(t.artist) : kind === 'dropped' ? 'Not needed to read the message' : 'Tap Change to try other words'}</span>
+        <em>for “${esc(words)}”${tags ? ' · ' + esc(tags) : ''}</em></div>
       <div class="acts">
-        ${s.opts.length > 1 ? `<button class="chip" data-a="ver">Other version ${s.i + 1}/${s.opts.length}</button>` : ''}
+        ${t && s.opts.length > 1 ? `<button class="chip" data-a="ver">Other version ${s.i + 1}/${s.opts.length}</button>` : ''}
         ${s.words.length > 1 ? '<button class="chip" data-a="split">Split</button>' : ''}
         ${n < state.segs.length - 1 ? '<button class="chip" data-a="join">Join with next</button>' : ''}
         <button class="chip" data-a="chg">Change</button>
-        <button class="chip" data-a="del" aria-label="Remove">Remove</button>
+        ${kind === 'dropped' ? '<button class="chip" data-a="redo">Find a song</button>' : '<button class="chip" data-a="drop">Leave out</button>'}
       </div>
       ${s.chg ? `<div class="chg"><label for="cq${n}" style="margin-top:0">Search for a different title</label>
         <div class="row" style="flex-wrap:nowrap"><input type="text" id="cq${n}" value="${esc(s.chg.q)}"><button class="btn small" data-a="cgo">Search</button></div>
         <ul>${(s.chg.res || []).map((r, k) => `<li><button data-a="pick" data-k="${k}"><b>${esc(r.name)}</b> <small>${esc(r.artist)}</small></button></li>`).join('')}</ul></div>` : ''}
     </li>`;
   }).join('');
-  const missing = state.segs.filter(s => !s.opts.length).length;
-  const count = state.segs.length - missing;
-  $('#sendBtn').textContent = isTest() ? `Test send (${count} song${count === 1 ? '' : 's'}, not added)` : `Add ${count} song${count === 1 ? '' : 's'} to playlist`;
-  $('#sendBtn').disabled = !count || !state.pid;
-  const approx = state.segs.filter(s => s.opts.length && !s.exact).length;
-  $('#sendNote').textContent = [
-    approx ? `${approx} of ${count} songs aren't an exact title match (marked in amber). Use Change to pick another.` : (count ? 'Every song title matches your words exactly.' : ''),
-    missing ? `${missing} part${missing > 1 ? 's have' : ' has'} no song and will be skipped.` : ''
-  ].filter(Boolean).join(' ');
+  const chk = readCheck();
+  $('#check').className = 'check ' + (chk.bad ? 'bad' : chk.warn ? 'warn' : 'ok');
+  $('#check').innerHTML = `<b>${chk.bad ? '✕' : chk.warn ? '!' : '✓'} ${esc(chk.head)}</b>${chk.issues.length ? '<ul>' + chk.issues.map(x => `<li class="${x.lvl}">${esc(x.t)}</li>`).join('') + '</ul>' : ''}`;
+  const count = state.segs.filter(s => s.opts.length && s.kind !== 'dropped').length;
+  const sb = $('#sendBtn');
+  sb.disabled = chk.bad || !count || !state.pid;
+  sb.textContent = chk.bad ? 'Fix the red parts first' : (chk.warn ? 'Send anyway: ' : '') + (isTest() ? `Test send (${count} song${count === 1 ? '' : 's'}, not added)` : `Add ${count} song${count === 1 ? '' : 's'} to playlist`);
+  $('#sendNote').textContent = '';
+  renderPreview();
   saveDraft();
 }
 async function findSongs() {
@@ -738,26 +1010,28 @@ $('#segs').addEventListener('click', async ev => {
   b.disabled = true;
   try {
     if (a === 'ver') s.i = (s.i + 1) % s.opts.length;
-    if (a === 'del') state.segs.splice(n, 1);
+    if (a === 'drop') { s.kind = 'dropped'; s.chg = null; }
+    if (a === 'redo') { const parts = await match(s.words, s.words.length); state.segs.splice(n, 1, ...parts); }
     if (a === 'split') { const parts = await match(s.words, s.words.length - 1); state.segs.splice(n, 1, ...parts); }
     if (a === 'join') {
       const nx = state.segs[n + 1]; const words = s.words.concat(nx.words);
       $('#progress').textContent = `Looking for a song called “${words.join(' ')}”…`;
       const r = await search(words.join(' '));
-      if (r.exact.length) state.segs.splice(n, 2, { words, opts: r.exact, i: 0, exact: true });
+      if (r.exact.length) state.segs.splice(n, 2, { words, opts: r.exact, i: 0, kind: 'exact' });
       else toast(`No song is called “${words.join(' ')}”`);
       $('#progress').textContent = '';
     }
     if (a === 'chg') s.chg = s.chg ? null : { q: s.words.join(' '), res: [] };
     if (a === 'cgo') {
       const q = li.querySelector('input').value.trim(); if (!q) return;
-      const r = await search(q); s.chg = { q, res: r.exact.concat(r.loose.filter(x => !r.exact.some(e => e.uri === x.uri))) };
+      const r = await search(q), lib = await libLookup(norm(q)); s.chg = { q, res: (lib ? [lib] : []).concat(r.exact, r.loose).filter((x, k, arr) => arr.findIndex(y => y.uri === x.uri) === k) };
       if (!s.chg.res.length) toast('Nothing found for “' + q + '”');
     }
     if (a === 'pick') {
       const t = s.chg.res[+b.dataset.k];
-      learnPick(s.words.join(' '), t);
-      s.opts = [t].concat(s.opts.filter(o => o.uri !== t.uri)); s.i = 0; s.exact = true; s.chg = null; // the user chose it
+      const kf = kindFor(s.words, t);
+      learnPick(s.words.join(' '), t, kf.kind);
+      s.opts = [t].concat(s.opts.filter(o => o.uri !== t.uri)); s.i = 0; s.kind = kf.kind; s.via = kf.via; s.chg = null;
     }
     renderSegs();
   } catch (e) { toast(e.message); b.disabled = false; }
@@ -772,11 +1046,12 @@ async function addTracks(pid, uris) {
   }
 }
 $('#sendBtn').addEventListener('click', () => {
-  const segs = state.segs.filter(s => s.opts.length);
+  if (readCheck().bad) { toast('Fix the red parts first'); return; }
+  const segs = state.segs.filter(s => s.opts.length && s.kind !== 'dropped');
   const picked = segs.map(s => s.opts[s.i]);
   if (!picked.length) return;
   if (!isTest() && !canWrite()) { $('#sendNote').textContent = 'Sign in again (Settings) to allow adding songs.'; return; }
-  segs.forEach(s => learnPick(s.words.join(' '), s.opts[s.i]));
+  segs.forEach(s => learnPick(s.words.join(' '), s.opts[s.i], kindFor(s.words, s.opts[s.i]).kind));
   enqueue({ type: 'add', uris: picked.map(t => t.uri), tracks: picked.map(t => ({ id: t.id, uri: t.uri, name: t.name, artist: t.artist })),
     label: 'Send “' + picked.map(t => t.name).join(' · ').slice(0, 70) + '”' });
   state.segs = []; $('#msg').value = ''; renderSegs();
@@ -794,6 +1069,7 @@ async function renderSettings() {
   updateMode();
   $('#standSel').value = String(standDown());
   $('#swapsIn').value = LS.get('swaps', DEFAULT_SWAPS);
+  $('#rephraseIn').value = LS.get('rephrase', DEFAULT_REPHRASE);
   renderWatchList(); renderLearnList();
   $('#notifBtn').textContent = ('Notification' in window && Notification.permission === 'granted') ? 'Alerts are on' : 'Turn on alerts';
 }
@@ -819,6 +1095,8 @@ $('#testBtn').addEventListener('click', () => {
 });
 $('#standSel').addEventListener('change', e => { LS.set('standDown', +e.target.value); toast('Stand-down set'); });
 $('#swapsSave').addEventListener('click', () => { LS.set('swaps', $('#swapsIn').value); toast('Word swaps saved'); });
+$('#rephraseSave').addEventListener('click', () => { LS.set('rephrase', $('#rephraseIn').value); toast('Rephrase ideas saved'); });
+$('#rephraseReset').addEventListener('click', () => { LS.del('rephrase'); $('#rephraseIn').value = DEFAULT_REPHRASE; toast('Rephrase ideas reset'); });
 $('#swapsReset').addEventListener('click', () => { LS.del('swaps'); $('#swapsIn').value = DEFAULT_SWAPS; toast('Word swaps reset'); });
 function renderLearnList() {
   const L = learned(), rows = Object.entries(L).sort((a, b) => b[1].n - a[1].n);
