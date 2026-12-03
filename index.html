@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#fcf8ff">
+<meta name="theme-color" content="#f5f7f9">
 <title>Mixtape Messages</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -78,7 +78,7 @@ textarea{min-height:96px;resize:vertical}
 .day{text-align:center;color:var(--mute);font-size:13px;margin:18px 0 6px}
 .msg{display:flex;flex-direction:column;margin:10px 0;max-width:88%}
 .msg.me{margin-left:auto;align-items:flex-end}
-.bub{position:relative;padding:12px 16px 10px;border-radius:20px 20px 20px 6px;background:var(--them);border:1px solid #4a3b7a;text-align:left;width:auto;max-width:100%}
+.bub{position:relative;padding:12px 16px 10px;border-radius:20px 20px 20px 6px;background:var(--them);border:1px solid var(--line);text-align:left;width:auto;max-width:100%}
 .me .bub{border-radius:20px 20px 6px 20px;background:var(--accent);color:#2a0f06;border-color:transparent}
 .bub .say{font:700 27px/1.12 Roboto,system-ui,sans-serif;margin:0;overflow-wrap:anywhere}
 .bub .say span+span::before{content:" · ";opacity:.45}
@@ -123,8 +123,8 @@ textarea{min-height:96px;resize:vertical}
 .seg .t b{display:block;font-weight:500;overflow-wrap:anywhere}
 .seg .t span{display:block;font-size:13px;color:var(--mute)}
 .seg .t em{display:block;font-style:normal;font-size:12px;color:var(--mute)}
-.seg.warn .t em{color:var(--warn)}
-.seg.bad .t b{color:var(--warn)}
+.seg.warn .t em{color:var(--warn-ink)}
+.seg.bad .t b{color:var(--error)}
 .seg .acts{grid-column:3;display:flex;flex-wrap:wrap;gap:6px}
 .chip{min-height:34px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);font-size:13px}
 .chg{grid-column:1/-1;background:var(--bg);border-radius:12px;padding:10px;margin-top:6px}
@@ -136,10 +136,6 @@ textarea{min-height:96px;resize:vertical}
 #check{margin:12px 0 4px;padding:10px 14px;border-radius:12px;font-size:14px}
 #check:empty{display:none}
 #check ul{margin:6px 0 0;padding-left:18px}#check li{margin:2px 0}
-#check.ok{background:#7ee0b522;border:1px solid var(--ok)}#check.ok b{color:var(--ok)}
-#check.warn{background:#ffc85722;border:1px solid var(--warn)}#check.warn b{color:var(--warn)}
-#check.bad{background:#ff6b6b22;border:1px solid #ff6b6b}#check.bad b{color:#ff8f8f}
-#check li.bad{color:#ff8f8f}#check li.warn{color:var(--warn)}
 .seg.drop{opacity:.55}
 .plist{background:#121212;color:#fff;border-radius:12px;padding:8px 4px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px}
 .ph2,.pr{display:grid;grid-template-columns:28px 40px minmax(0,1fr) minmax(0,.8fr) 44px;gap:10px;align-items:center;padding:6px 8px}
@@ -264,7 +260,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5';
+const APP_VERSION = 'v5.1';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const MAXLEN = 6;
