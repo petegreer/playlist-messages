@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b1230">
+<title>Mixtape Messages</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, private, playful — a note passed between friends
+   IDEA: a mixtape J-card; each message is a handwritten tracklist
+   PICTURE: the conversation itself, bubbles written in marker
+   COLOUR+TYPE: plum night ground, coral (you), lilac (them); Caveat for messages, Rubik for UI
+   LAYOUT: phone-first: top bar, scrolling view, bottom tabs */
+:root{--bg:#1b1230;--panel:#251a3f;--panel2:#2f2350;--ink:#f6efe6;--mute:#b6a9cf;--accent:#ff7a59;--accent2:#ffb199;--them:#3a2d63;--warn:#ffc857;--ok:#7ee0b5;--line:#3d3061}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent2)}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:fixed;inset:0 0 auto;z-index:5;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+header .logo{width:34px;height:34px;flex:none}
+header h1{margin:0;font-size:17px;font-weight:700;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+header .sp{flex:1}
+.iconbtn{width:44px;height:44px;border-radius:12px;border:0;background:transparent;display:grid;place-items:center}
+.iconbtn:focus-visible,.btn:focus-visible,.tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{padding:calc(env(safe-area-inset-top) + 76px) 0 calc(env(safe-area-inset-bottom) + 84px);max-width:720px;margin:0 auto}
+.btn{min-height:44px;padding:10px 18px;border-radius:999px;border:0;background:var(--accent);color:#2a0f06;font-weight:700}
+.btn.ghost{background:var(--panel2);color:var(--ink)}
+.btn.small{min-height:36px;padding:6px 12px;font-size:14px;font-weight:500}
+.btn:disabled{opacity:.45}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 16px}
+.card h2{margin:0 0 6px;font-size:19px}
+.muted{color:var(--mute)}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
+input[type=text],select,textarea{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
+textarea{min-height:96px;resize:vertical}
+</style>
+<header>
+  <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="12" width="56" height="40" rx="7" fill="#ff7a59"/><rect x="11" y="19" width="42" height="15" rx="3" fill="#1b1230"/><circle cx="22" cy="26.5" r="4.5" fill="#f6efe6"/><circle cx="42" cy="26.5" r="4.5" fill="#f6efe6"/><path d="M16 52l5-9h22l5 9z" fill="#c95a3f"/></svg>
+  <h1 id="hTitle">Mixtape Messages<small id="hSub">Messages written in songs</small></h1>
+  <span class="sp"></span>
+  <button class="iconbtn hide" id="refreshBtn" aria-label="Check for new songs"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+</header>
+
+<main>
+
+<!-- SIGN IN -->
+<style>
+#vLogin{padding:24px 16px;text-align:center}
+#vLogin .art{width:min(78vw,300px);margin:10px auto 6px;display:block}
+#vLogin h2{font:700 44px/1.05 Caveat,cursive;margin:8px 0}
+#vLogin p{max-width:34em;margin:8px auto 20px;color:var(--mute)}
+</style>
+<section id="vLogin" class="hide">
+  <svg class="art" viewBox="0 0 300 190" aria-hidden="true">
+    <rect x="10" y="20" width="280" height="160" rx="18" fill="#ff7a59"/>
+    <rect x="10" y="20" width="280" height="160" rx="18" fill="url(#g)" opacity=".35"/>
+    <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient></defs>
+    <rect x="34" y="40" width="232" height="70" rx="10" fill="#f6efe6"/>
+    <text x="150" y="70" text-anchor="middle" font-family="Caveat,cursive" font-size="26" font-weight="700" fill="#1b1230">for you, in songs</text>
+    <rect x="70" y="80" width="160" height="22" rx="11" fill="#1b1230"/>
+    <circle cx="96" cy="91" r="8" fill="#f6efe6"/><circle cx="204" cy="91" r="8" fill="#f6efe6"/>
+    <path d="M60 180l18-38h144l18 38z" fill="#c95a3f"/>
+    <circle cx="110" cy="160" r="6" fill="#1b1230"/><circle cx="190" cy="160" r="6" fill="#1b1230"/>
+  </svg>
+  <h2>Say it with songs</h2>
+  <p>Type what you want to say and the app finds songs whose titles spell it out, then adds them to your shared playlist in order.</p>
+  <button class="btn" id="loginBtn">Sign in with Spotify</button>
+  <p class="muted" id="loginNote" style="font-size:14px"></p>
+</section>
+
+<!-- INBOX -->
+<style>
+#vInbox{padding:6px 14px 18px}
+.day{text-align:center;color:var(--mute);font-size:13px;margin:18px 0 6px}
+.msg{display:flex;flex-direction:column;margin:10px 0;max-width:88%}
+.msg.me{margin-left:auto;align-items:flex-end}
+.bub{position:relative;padding:12px 16px 10px;border-radius:20px 20px 20px 6px;background:var(--them);border:1px solid #4a3b7a;text-align:left;width:auto;max-width:100%}
+.me .bub{border-radius:20px 20px 6px 20px;background:var(--accent);color:#2a0f06;border-color:transparent}
+.bub .say{font:700 27px/1.12 Caveat,cursive;margin:0;overflow-wrap:anywhere}
+.bub .say span+span::before{content:" · ";opacity:.45}
+.bub .meta{font-size:12px;opacity:.75;margin-top:4px}
+.bub.new{box-shadow:0 0 0 3px var(--warn)}
+.bub.new::after{content:"new";position:absolute;top:-10px;right:12px;background:var(--warn);color:#2a1a00;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px}
+.tracks{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+.tracks li{display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px dashed color-mix(in srgb,currentColor 30%,transparent)}
+.tracks li b{font-weight:500}
+.tracks li a{margin-left:auto;font-size:13px;white-space:nowrap;color:inherit}
+.empty{text-align:center;color:var(--mute);padding:40px 20px}
+.loading{text-align:center;color:var(--mute);padding:30px}
+</style>
+<section id="vInbox" class="hide" aria-live="polite"></section>
+
+<!-- WRITE -->
+<style>
+#vWrite .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+#progress{font-size:14px;color:var(--mute);min-height:1.5em;margin-top:8px}
+#segs{list-style:none;margin:0;padding:0}
+.seg{display:grid;grid-template-columns:28px 48px minmax(0,1fr);gap:4px 12px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.seg .n{font:700 22px Caveat,cursive;color:var(--accent2);text-align:center}
+.seg img,.seg .ph{width:48px;height:48px;border-radius:8px;object-fit:cover;background:var(--panel2)}
+.seg .t b{display:block;font-weight:500;overflow-wrap:anywhere}
+.seg .t span{display:block;font-size:13px;color:var(--mute)}
+.seg .t em{display:block;font-style:normal;font-size:12px;color:var(--mute)}
+.seg.warn .t em{color:var(--warn)}
+.seg.bad .t b{color:var(--warn)}
+.seg .acts{grid-column:3;display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:34px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);font-size:13px}
+.chg{grid-column:1/-1;background:var(--bg);border-radius:12px;padding:10px;margin-top:6px}
+.chg .row{margin-top:8px}
+.chg ul{list-style:none;margin:8px 0 0;padding:0}
+.chg li button{width:100%;text-align:left;padding:8px 10px;border:0;border-radius:10px;background:transparent}
+.chg li button:hover{background:var(--panel2)}
+.chg li small{color:var(--mute)}
+#reads{font:700 26px/1.15 Caveat,cursive;margin:6px 0 0}
+#reads span+span::before{content:" · ";opacity:.4}
+</style>
+<section id="vWrite" class="hide">
+  <div class="card">
+    <h2>Write a message</h2>
+    <p class="muted" style="margin:0">Type it how you'd say it. The app finds songs whose titles say it, longest phrases first.</p>
+    <label for="msg">Message</label>
+    <textarea id="msg" placeholder="can't wait to see you tonight"></textarea>
+    <div class="row">
+      <button class="btn" id="findBtn">Find songs</button>
+      <button class="btn ghost small" id="clearBtn">Clear</button>
+    </div>
+    <div id="progress" aria-live="polite"></div>
+  </div>
+  <div class="card hide" id="resultCard">
+    <h2>It will read</h2>
+    <p id="reads"></p>
+    <ul id="segs"></ul>
+    <div class="row">
+      <button class="btn" id="sendBtn">Add to playlist</button>
+    </div>
+    <p class="muted" id="sendNote" style="font-size:14px;margin:8px 0 0"></p>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="vSettings" class="hide">
+  <div class="card">
+    <h2>Playlist</h2>
+    <label for="plSel">Shared playlist</label>
+    <select id="plSel"></select>
+    <label for="friendName">Your friend's name</label>
+    <input type="text" id="friendName" placeholder="Friend">
+  </div>
+  <div class="card">
+    <h2>Alerts</h2>
+    <p class="muted" style="margin:0 0 10px">While the app is open or in the background, it checks every 45 seconds and can notify you of new songs.</p>
+    <button class="btn ghost" id="notifBtn">Turn on alerts</button>
+    <p class="muted" style="font-size:14px;margin:14px 0 0">For alerts when the app is fully closed, use the free IFTTT app with the applet <b>Spotify → New track added to a playlist → Send a notification</b> and pick this playlist. <a href="https://ifttt.com/spotify" target="_blank" rel="noopener">Open IFTTT Spotify</a></p>
+  </div>
+  <div class="card">
+    <h2>Account</h2>
+    <p class="muted" id="whoami" style="margin:0 0 10px"></p>
+    <button class="btn ghost" id="logoutBtn">Sign out</button>
+  </div>
+</section>
+
+</main>
+
+<style>
+nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tab{position:relative;min-height:62px;border:0;background:transparent;color:var(--mute);font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tab[aria-current=true]{color:var(--accent)}
+.tab .badge{position:absolute;top:8px;left:calc(50% + 8px);background:var(--warn);color:#2a1a00;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;padding:0 5px;line-height:18px}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 80px);transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;transition:.25s;z-index:9}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+<nav id="nav" class="hide">
+  <button class="tab" data-v="vInbox"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>Messages<span class="badge hide" id="badge"></span></button>
+  <button class="tab" data-v="vWrite"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Write</button>
+  <button class="tab" data-v="vSettings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
+</nav>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const CLIENT_ID = '__SPOTIFY_CLIENT_ID__';
+const REDIRECT = location.origin + location.pathname;
+const SCOPES = 'playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-read-private';
+const GAP = 15 * 60 * 1000;      // songs added within 15 min by the same person = one message
+const POLL = 45 * 1000;
+const MAXLEN = 6;                 // longest phrase tried as one song title
+
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} }
+};
+function toast(m, ms = 3500) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms); }
+
+/* ---------- text matching ---------- */
+const norm = s => String(s || '').toLowerCase()
+  .replace(/[’‘`´]/g, "'").replace(/&/g, ' and ').replace(/'/g, '')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+const clean = name => norm(String(name || '')
+  .replace(/\s+-\s+.*$/, '')            // " - Remastered 2011", " - Live"
+  .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '')); // "(feat. X)", "[Live]"
+
+/* ---------- Spotify auth (PKCE, no secret) ---------- */
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const rand = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a).slice(0, n); };
+
+async function login() {
+  const v = rand(64), st = rand(16);
+  LS.set('pkce', { v, st });
+  const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  const p = new URLSearchParams({ response_type: 'code', client_id: CLIENT_ID, scope: SCOPES, code_challenge_method: 'S256', code_challenge: ch, redirect_uri: REDIRECT, state: st });
+  location.href = 'https://accounts.spotify.com/authorize?' + p;
+}
+async function tokenReq(body) {
+  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CLIENT_ID, ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error_description || j.error || 'Sign-in failed (' + r.status + ')'); e.auth = true; throw e; }
+  const old = LS.get('tok', {});
+  const tok = { a: j.access_token, r: j.refresh_token || old.r, e: Date.now() + j.expires_in * 1000 };
+  LS.set('tok', tok);
+  return tok;
+}
+async function handleRedirect() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('code') && !q.has('error')) return;
+  history.replaceState(null, '', REDIRECT);
+  if (q.get('error')) { toast('Spotify sign-in was cancelled'); return; }
+  const pk = LS.get('pkce', null);
+  if (!pk || pk.st !== q.get('state')) { toast('Sign-in expired, please try again'); return; }
+  await tokenReq({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT, code_verifier: pk.v });
+  LS.del('pkce');
+}
+let refreshing = null;
+async function access(force) {
+  let t = LS.get('tok', null);
+  if (!t || !t.r) return null;
+  if (force || Date.now() > t.e - 60000) {
+    refreshing = refreshing || tokenReq({ grant_type: 'refresh_token', refresh_token: t.r }).finally(() => { refreshing = null; });
+    t = await refreshing;
+  }
+  return t.a;
+}
+async function api(path, opt = {}, tries = { auth: 0, rl: 0 }) {
+  let a;
+  try { a = await access(tries.auth > 0); } catch (e) { signOut(); throw e; }
+  if (!a) { signOut(); throw new Error('Signed out'); }
+  const r = await fetch(path.startsWith('http') ? path : 'https://api.spotify.com/v1' + path, {
+    ...opt, headers: { Authorization: 'Bearer ' + a, ...(opt.body ? { 'Content-Type': 'application/json' } : {}) }
+  });
+  if (r.status === 401 && tries.auth < 1) return api(path, opt, { ...tries, auth: tries.auth + 1 });
+  if (r.status === 429 && tries.rl < 3) { await sleep((+r.headers.get('Retry-After') || 2) * 1000 + 250); return api(path, opt, { ...tries, rl: tries.rl + 1 }); }
+  if (r.status === 204) return {};
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error?.message || 'Spotify error ' + r.status); e.status = r.status; throw e; }
+  return j;
+}
+async function getAll(path) {
+  let out = [], next = path;
+  while (next) { const j = await api(next); out = out.concat(j.items || []); next = j.next; }
+  return out;
+}
+function signOut() { LS.del('tok'); state.me = null; show('vLogin'); }
+
+/* ---------- state ---------- */
+const state = { me: null, pid: LS.get('pid', ''), plName: '', items: [], snap: '', segs: LS.get('draftSegs', []), names: LS.get('names', {}) };
+
+/* ---------- views ---------- */
+function show(v) {
+  for (const id of ['vLogin', 'vInbox', 'vWrite', 'vSettings']) $('#' + id).classList.toggle('hide', id !== v);
+  const signedIn = v !== 'vLogin';
+  $('#nav').classList.toggle('hide', !signedIn);
+  $('#refreshBtn').classList.toggle('hide', !signedIn);
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-current', String(t.dataset.v === v)));
+  state.view = v;
+  if (v === 'vInbox') { renderInbox(); markSeen(); requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight)); }
+  if (v === 'vSettings') renderSettings();
+}
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => show(t.dataset.v)));
+
+/* ---------- playlist ---------- */
+async function loadPlaylists() {
+  const all = await getAll('/me/playlists?limit=50');
+  return all.filter(p => p && (p.owner?.id === state.me.id || p.collaborative));
+}
+async function loadItems(pid) {
+  let raw;
+  try { raw = await getAll(`/playlists/${pid}/items?limit=50`); }
+  catch (e) { if (e.status === 404 || e.status === 400 || e.status === 403) raw = await getAll(`/playlists/${pid}/tracks?limit=50`); else throw e; }
+  return raw.map(it => {
+    const t = it.item || it.track;
+    if (!t) return null;
+    return { id: t.id, uri: t.uri, name: t.name, artist: (t.artists || []).map(a => a.name).join(', '), at: it.added_at, ts: Date.parse(it.added_at) || 0, by: it.added_by?.id || '' };
+  }).filter(Boolean);
+}
+async function getSnap(pid) {
+  const j = await api(`/playlists/${pid}?fields=snapshot_id,name`);
+  state.plName = j.name || state.plName;
+  return j.snapshot_id;
+}
+function group(items) {
+  const out = []; let cur = null;
+  for (const t of items) {
+    if (cur && cur.by === t.by && Math.abs(t.ts - cur.last) < GAP) { cur.tracks.push(t); cur.last = t.ts; }
+    else { cur = { by: t.by, first: t.ts, last: t.ts, tracks: [t] }; out.push(cur); }
+  }
+  return out;
+}
+const seenKey = () => 'seen:' + state.pid;
+function newCount() {
+  const seen = LS.get(seenKey(), 0);
+  return state.items.filter(t => t.by !== state.me?.id && t.ts > seen).length;
+}
+function markSeen() {
+  if (!state.items.length || document.visibilityState !== 'visible') return;
+  const max = Math.max(...state.items.map(t => t.ts));
+  setTimeout(() => { if (state.view === 'vInbox') { LS.set(seenKey(), max); updateBadge(); } }, 2500);
+}
+function updateBadge() {
+  const n = newCount(), b = $('#badge');
+  b.textContent = n; b.classList.toggle('hide', !n || state.view === 'vInbox');
+  try { n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.(); } catch {}
+}
+function nameOf(id) { return id === state.me?.id ? 'You' : (LS.get('friendName', '') || state.names[id] || 'Friend'); }
+async function lookupNames() {
+  for (const id of new Set(state.items.map(t => t.by))) {
+    if (!id || id === state.me.id || state.names[id]) continue;
+    try { const u = await api('/users/' + encodeURIComponent(id)); state.names[id] = u.display_name || ''; } catch { state.names[id] = ''; }
+  }
+  LS.set('names', state.names);
+}
+const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+function renderInbox(loading) {
+  const el = $('#vInbox');
+  if (loading) { el.innerHTML = '<div class="loading">Loading the playlist…</div>'; return; }
+  if (!state.items.length) { el.innerHTML = '<div class="empty">No songs yet. Tap <b>Write</b> to send the first message.</div>'; return; }
+  const seen = LS.get(seenKey(), 0);
+  let lastDay = '';
+  el.innerHTML = group(state.items).map(m => {
+    const d = new Date(m.first), day = dayFmt.format(d);
+    const sep = day !== lastDay ? `<div class="day">${esc(day)}</div>` : ''; lastDay = day;
+    const mine = m.by === state.me.id;
+    const isNew = !mine && m.last > seen;
+    return `${sep}<div class="msg ${mine ? 'me' : ''}"><details class="bub ${isNew ? 'new' : ''}">
+      <summary style="list-style:none;cursor:pointer"><p class="say">${m.tracks.map(t => `<span>${esc(t.name)}</span>`).join('')}</p>
+      <div class="meta">${esc(nameOf(m.by))} · ${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''} · tap for list</div></summary>
+      <ol class="tracks">${m.tracks.map(t => `<li><b>${esc(t.name)}</b> <span>${esc(t.artist)}</span>${t.id ? `<a href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Play</a>` : ''}</li>`).join('')}</ol>
+    </details></div>`;
+  }).join('');
+}
+
+async function refresh(force) {
+  if (!state.me || !state.pid) return;
+  try {
+    const snap = await getSnap(state.pid);
+    $('#hSub').textContent = state.plName || 'Shared playlist';
+    if (!force && snap === state.snap) return;
+    const before = state.items.length ? newCount() : -1;
+    state.items = await loadItems(state.pid);
+    state.snap = snap;
+    if (!LS.get(seenKey(), 0)) LS.set(seenKey(), Math.max(0, ...state.items.map(t => t.ts)));
+    await lookupNames();
+    const after = newCount();
+    if (before >= 0 && after > before) notifyNew(after - before);
+    if (state.view === 'vInbox') { renderInbox(); markSeen(); window.scrollTo(0, document.body.scrollHeight); }
+    updateBadge();
+  } catch (e) { if (force) toast(e.message); console.warn(e); }
+}
+async function notifyNew(n) {
+  const seen = LS.get(seenKey(), 0);
+  const fresh = state.items.filter(t => t.by !== state.me.id && t.ts > seen);
+  const text = fresh.map(t => t.name).join(' · ');
+  if (document.visibilityState === 'visible') { toast('New message: ' + text, 5000); return; }
+  try {
+    if (Notification.permission === 'granted') {
+      const reg = await navigator.serviceWorker?.ready;
+      const opts = { body: text, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'new-msg', renotify: true };
+      reg ? reg.showNotification(nameOf(fresh[0]?.by) + ' sent a message', opts) : new Notification('New message', opts);
+    }
+  } catch {}
+}
+
+/* ---------- song finding ---------- */
+const SC = LS.get('scache', {});
+const slim = t => ({ id: t.id, uri: t.uri, name: t.name, artist: (t.artists || []).map(a => a.name).join(', '), img: t.album?.images?.at(-1)?.url || '' });
+async function search(phrase) {
+  const k = norm(phrase);
+  if (!k) return { exact: [], loose: [] };
+  const c = SC[k];
+  if (c && Date.now() - c.t < 14 * 864e5) return c;
+  const q = encodeURIComponent('track:"' + phrase.replace(/"/g, '') + '"');
+  let res = (await api(`/search?type=track&limit=10&q=${q}`)).tracks?.items || [];
+  let exact = res.filter(t => t && clean(t.name) === k);
+  if (!exact.length && res.length === 10 && k.split(' ').length <= 3) {
+    const more = (await api(`/search?type=track&limit=10&offset=10&q=${q}`)).tracks?.items || [];
+    res = res.concat(more); exact = more.filter(t => t && clean(t.name) === k);
+  }
+  const seen = new Set();
+  const dedupe = a => a.filter(Boolean).map(slim).filter(t => { const key = norm(t.name + '|' + t.artist); if (seen.has(key)) return false; seen.add(key); return true; });
+  const out = { t: Date.now(), exact: dedupe(exact), loose: [] };
+  out.loose = dedupe(res);
+  SC[k] = out;
+  const keys = Object.keys(SC); if (keys.length > 800) keys.slice(0, 200).forEach(x => delete SC[x]);
+  LS.set('scache', SC);
+  return out;
+}
+async function match(words, maxLen = MAXLEN) {
+  const segs = []; let i = 0;
+  while (i < words.length) {
+    let found = null;
+    for (let len = Math.min(maxLen, words.length - i); len >= 1; len--) {
+      const phrase = words.slice(i, i + len).join(' ');
+      $('#progress').textContent = `Looking for a song called “${phrase}”…`;
+      const r = await search(phrase);
+      if (r.exact.length) { found = { words: words.slice(i, i + len), opts: r.exact, i: 0, exact: true }; break; }
+      if (len === 1) found = { words: [words[i]], opts: r.loose, i: 0, exact: false };
+    }
+    segs.push(found); i += found.words.length;
+  }
+  return segs;
+}
+function saveDraft() { LS.set('draftSegs', state.segs); LS.set('draftText', $('#msg').value); }
+function renderSegs() {
+  const card = $('#resultCard');
+  card.classList.toggle('hide', !state.segs.length);
+  $('#reads').innerHTML = state.segs.filter(s => s.opts.length).map(s => `<span>${esc(s.opts[s.i].name)}</span>`).join('');
+  $('#segs').innerHTML = state.segs.map((s, n) => {
+    const t = s.opts[s.i];
+    const cls = !t ? 'bad' : s.exact ? '' : 'warn';
+    const words = s.words.join(' ');
+    return `<li class="seg ${cls}" data-n="${n}">
+      <div class="n">${n + 1}</div>
+      ${t?.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
+      <div class="t"><b>${t ? esc(t.name) : 'No song found'}</b><span>${t ? esc(t.artist) : 'Tap Change to try other words'}</span>
+        <em>for “${esc(words)}”${t && !s.exact ? ' · no exact title, closest match' : ''}</em></div>
+      <div class="acts">
+        ${s.opts.length > 1 ? `<button class="chip" data-a="ver">Other version ${s.i + 1}/${s.opts.length}</button>` : ''}
+        ${s.words.length > 1 ? '<button class="chip" data-a="split">Split</button>' : ''}
+        ${n < state.segs.length - 1 ? '<button class="chip" data-a="join">Join with next</button>' : ''}
+        <button class="chip" data-a="chg">Change</button>
+        <button class="chip" data-a="del" aria-label="Remove">Remove</button>
+      </div>
+      ${s.chg ? `<div class="chg"><label for="cq${n}" style="margin-top:0">Search for a different title</label>
+        <div class="row" style="flex-wrap:nowrap"><input type="text" id="cq${n}" value="${esc(s.chg.q)}"><button class="btn small" data-a="cgo">Search</button></div>
+        <ul>${(s.chg.res || []).map((r, k) => `<li><button data-a="pick" data-k="${k}"><b>${esc(r.name)}</b> <small>${esc(r.artist)}</small></button></li>`).join('')}</ul></div>` : ''}
+    </li>`;
+  }).join('');
+  const missing = state.segs.filter(s => !s.opts.length).length;
+  const count = state.segs.length - missing;
+  $('#sendBtn').textContent = `Add ${count} song${count === 1 ? '' : 's'} to playlist`;
+  $('#sendBtn').disabled = !count || !state.pid;
+  $('#sendNote').textContent = missing ? `${missing} part${missing > 1 ? 's have' : ' has'} no song and will be skipped.` : '';
+  saveDraft();
+}
+async function findSongs() {
+  const words = $('#msg').value.split(/\s+/).filter(w => norm(w));
+  if (!words.length) { toast('Type a message first'); return; }
+  $('#findBtn').disabled = true;
+  try { state.segs = await match(words); $('#progress').textContent = ''; renderSegs(); }
+  catch (e) { $('#progress').textContent = 'Search stopped: ' + e.message; }
+  finally { $('#findBtn').disabled = false; }
+}
+$('#findBtn').addEventListener('click', findSongs);
+$('#clearBtn').addEventListener('click', () => { $('#msg').value = ''; state.segs = []; $('#progress').textContent = ''; renderSegs(); });
+$('#msg').addEventListener('input', () => LS.set('draftText', $('#msg').value));
+$('#segs').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-a]'); if (!b) return;
+  const li = b.closest('.seg'); const n = +li.dataset.n; const s = state.segs[n]; const a = b.dataset.a;
+  b.disabled = true;
+  try {
+    if (a === 'ver') s.i = (s.i + 1) % s.opts.length;
+    if (a === 'del') state.segs.splice(n, 1);
+    if (a === 'split') { const parts = await match(s.words, s.words.length - 1); state.segs.splice(n, 1, ...parts); }
+    if (a === 'join') {
+      const nx = state.segs[n + 1]; const words = s.words.concat(nx.words);
+      $('#progress').textContent = `Looking for a song called “${words.join(' ')}”…`;
+      const r = await search(words.join(' '));
+      if (r.exact.length) state.segs.splice(n, 2, { words, opts: r.exact, i: 0, exact: true });
+      else toast(`No song is called “${words.join(' ')}”`);
+      $('#progress').textContent = '';
+    }
+    if (a === 'chg') s.chg = s.chg ? null : { q: s.words.join(' '), res: [] };
+    if (a === 'cgo') {
+      const q = li.querySelector('input').value.trim(); if (!q) return;
+      const r = await search(q); s.chg = { q, res: r.exact.concat(r.loose.filter(x => !r.exact.some(e => e.uri === x.uri))) };
+      if (!s.chg.res.length) toast('Nothing found for “' + q + '”');
+    }
+    if (a === 'pick') {
+      const t = s.chg.res[+b.dataset.k];
+      s.opts = [t].concat(s.opts.filter(o => o.uri !== t.uri)); s.i = 0; s.exact = true; s.chg = null; // the user chose it
+    }
+    renderSegs();
+  } catch (e) { toast(e.message); b.disabled = false; }
+});
+$('#segs').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('.chg input')) { ev.preventDefault(); ev.target.closest('.chg').querySelector('[data-a=cgo]').click(); } });
+
+async function addTracks(uris) {
+  for (let i = 0; i < uris.length; i += 100) {
+    const body = JSON.stringify({ uris: uris.slice(i, i + 100) });
+    try { await api(`/playlists/${state.pid}/items`, { method: 'POST', body }); }
+    catch (e) { if (e.status === 404 || e.status === 400 || e.status === 403) await api(`/playlists/${state.pid}/tracks`, { method: 'POST', body }); else throw e; }
+  }
+}
+$('#sendBtn').addEventListener('click', async () => {
+  const uris = state.segs.filter(s => s.opts.length).map(s => s.opts[s.i].uri);
+  if (!uris.length) return;
+  $('#sendBtn').disabled = true; $('#sendNote').textContent = 'Adding songs…';
+  try {
+    await addTracks(uris);
+    state.segs = []; $('#msg').value = ''; renderSegs();
+    toast('Sent ' + uris.length + ' songs');
+    await refresh(true); show('vInbox');
+  } catch (e) { $('#sendNote').textContent = 'Could not add: ' + e.message; $('#sendBtn').disabled = false; }
+});
+
+/* ---------- settings ---------- */
+let playlists = [];
+async function renderSettings() {
+  $('#whoami').textContent = state.me ? `Signed in as ${state.me.display_name || state.me.id}` : '';
+  $('#friendName').value = LS.get('friendName', '');
+  const sel = $('#plSel');
+  if (!playlists.length) { sel.innerHTML = '<option>Loading…</option>'; try { playlists = await loadPlaylists(); } catch (e) { toast(e.message); } }
+  sel.innerHTML = (state.pid ? '' : '<option value="">Choose a playlist</option>') + playlists.map(p => `<option value="${esc(p.id)}" ${p.id === state.pid ? 'selected' : ''}>${esc(p.name)}${p.collaborative ? ' (collaborative)' : ''}</option>`).join('');
+  $('#notifBtn').textContent = ('Notification' in window && Notification.permission === 'granted') ? 'Alerts are on' : 'Turn on alerts';
+}
+$('#plSel').addEventListener('change', async e => {
+  state.pid = e.target.value; LS.set('pid', state.pid); state.snap = ''; state.items = [];
+  if (state.pid) { await refresh(true); show('vInbox'); }
+});
+$('#friendName').addEventListener('input', e => LS.set('friendName', e.target.value.trim()));
+$('#notifBtn').addEventListener('click', async () => {
+  if (!('Notification' in window)) { toast('This browser does not support alerts'); return; }
+  const p = await Notification.requestPermission();
+  toast(p === 'granted' ? 'Alerts are on' : 'Alerts were not allowed'); renderSettings();
+});
+$('#logoutBtn').addEventListener('click', () => { LS.del('tok'); location.reload(); });
+$('#loginBtn').addEventListener('click', login);
+$('#refreshBtn').addEventListener('click', () => refresh(true).then(() => toast('Up to date')));
+
+/* ---------- start ---------- */
+async function start() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (CLIENT_ID.startsWith('__')) { show('vLogin'); $('#loginBtn').disabled = true; $('#loginNote').textContent = 'Setup not finished: the Spotify Client ID has not been added yet.'; return; }
+  try { await handleRedirect(); } catch (e) { toast(e.message, 6000); }
+  if (!LS.get('tok', null)) { show('vLogin'); return; }
+  try { state.me = await api('/me'); } catch (e) { toast(e.message); show('vLogin'); return; }
+  $('#msg').value = LS.get('draftText', '');
+  renderSegs();
+  if (!state.pid) { show('vSettings'); toast('Pick your shared playlist'); return; }
+  show('vInbox'); renderInbox(true);
+  await refresh(true);
+  setInterval(() => refresh(false), POLL);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(false); if (state.view === 'vInbox') markSeen(); } });
+}
+start();
+}
+</script>
+</body>
+</html>
