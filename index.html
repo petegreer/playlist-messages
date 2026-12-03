@@ -654,13 +654,20 @@ async function search(phrase) {
   if (!k) return { exact: [], loose: [] };
   const c = SC[k];
   if (c && Date.now() - c.t < 14 * 864e5) return c;
-  const q = encodeURIComponent('track:"' + phrase.replace(/"/g, '') + '"');
-  let res = (await api(`/search?type=track&limit=10&q=${q}`)).tracks?.items || [];
-  let exact = res.filter(t => t && clean(t.name) === k);
-  const pages = k.split(' ').length <= 2 ? 4 : k.split(' ').length <= 4 ? 2 : 1;
-  for (let p = 1; p < pages && !exact.length && res.length === p * 10; p++) {
-    const more = (await api(`/search?type=track&limit=10&offset=${p * 10}&q=${q}`)).tracks?.items || [];
-    res = res.concat(more); exact = more.filter(t => t && clean(t.name) === k);
+  const clean_ = phrase.replace(/"/g, '');
+  const queries = [`track:"${clean_}"`, `"${clean_}"`, clean_];   // field search first, then broader
+  const nw = k.split(' ').length;
+  const pages = nw <= 2 ? 5 : nw <= 4 ? 2 : 1;
+  let res = [], exact = [];
+  for (const qs of queries) {
+    const q = encodeURIComponent(qs);
+    for (let p = 0; p < pages; p++) {
+      const got = (await api(`/search?type=track&limit=10&offset=${p * 10}&q=${q}`)).tracks?.items || [];
+      res = res.concat(got);
+      exact = exact.concat(got.filter(t => t && clean(t.name) === k));
+      if (got.length < 10 || exact.length >= 3) break;
+    }
+    if (exact.length) break;
   }
   const seen = new Set();
   const dedupe = a => a.filter(Boolean).map(slim).filter(t => { const key = norm(t.name + '|' + t.artist); if (seen.has(key)) return false; seen.add(key); return true; });
@@ -917,7 +924,7 @@ async function match(words, maxLen = MAXLEN) {
       prog(`No exact title for “${words[i]}”, looking for the closest…`);
       const r = await search(words[i]);
       const extra = r.loose.filter(t => containsWord(t.name, k)).sort((x, y) => clean(x.name).length - clean(y.name).length);
-      found = extra.length ? { words: w, opts: extra.slice(0, 6), i: 0, kind: 'extra' } : { words: w, opts: [], i: 0, kind: 'missing' };
+      found = { words: w, opts: [], i: 0, kind: 'missing', sugg: extra.slice(0, 6) };   // extra-word titles are only suggestions
     }
     segs.push(found); i += found.words.length;
   }
@@ -968,7 +975,7 @@ function renderSegs() {
     return `<li class="seg ${cls}" data-n="${n}">
       <div class="n">${n + 1}</div>
       ${t?.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
-      <div class="t"><b>${t ? esc(t.name) : kind === 'dropped' ? '(left out)' : 'No song found'}</b><span>${t ? esc(t.artist) : kind === 'dropped' ? 'Not needed to read the message' : 'Tap Change to try other words'}</span>
+      <div class="t"><b>${t ? esc(t.name) : kind === 'dropped' ? '(left out)' : 'No song found'}</b><span>${t ? esc(t.artist) : kind === 'dropped' ? 'Not needed to read the message' : s.sugg?.length ? 'No exact title. Closest has extra words: “' + esc(s.sugg[0].name) + '”. Tap Change to see options, or Leave out.' : 'No exact title. Tap Change to try other words, or Leave out.'}</span>
         <em>for “${esc(words)}”${tags ? ' · ' + esc(tags) : ''}</em></div>
       <div class="acts">
         ${t && s.opts.length > 1 ? `<button class="chip" data-a="ver">Other version ${s.i + 1}/${s.opts.length}</button>` : ''}
@@ -1021,7 +1028,7 @@ $('#segs').addEventListener('click', async ev => {
       else toast(`No song is called “${words.join(' ')}”`);
       $('#progress').textContent = '';
     }
-    if (a === 'chg') s.chg = s.chg ? null : { q: s.words.join(' '), res: [] };
+    if (a === 'chg') s.chg = s.chg ? null : { q: s.words.join(' '), res: s.sugg || [] };
     if (a === 'cgo') {
       const q = li.querySelector('input').value.trim(); if (!q) return;
       const r = await search(q), lib = await libLookup(norm(q)); s.chg = { q, res: (lib ? [lib] : []).concat(r.exact, r.loose).filter((x, k, arr) => arr.findIndex(y => y.uri === x.uri) === k) };
@@ -1127,8 +1134,22 @@ $('#logoutBtn').addEventListener('click', () => { LS.del('tok'); location.reload
 $('#loginBtn').addEventListener('click', login);
 $('#refreshBtn').addEventListener('click', () => refresh(true).then(() => toast('Up to date')));
 
+/* ---------- one-off cleanup after the matching rules changed (v3) ---------- */
+function migrate() {
+  if (LS.get('rulesV', 0) >= 3) return;
+  const L = learned(), keep = {};
+  for (const [k, t] of Object.entries(L)) { const kf = kindFor(k.split(' '), t); if (kf.kind !== 'extra' && !kf.chosen) keep[k] = t; }
+  LS.set('learn', keep);
+  for (const k of Object.keys(SC)) delete SC[k];
+  LS.set('scache', SC);
+  LS.del('draftSegs');
+  state.segs = [];
+  LS.set('rulesV', 3);
+}
+
 /* ---------- start ---------- */
 async function start() {
+  migrate();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (CLIENT_ID.startsWith('__')) { show('vLogin'); $('#loginBtn').disabled = true; $('#loginNote').textContent = 'Setup not finished: the Spotify Client ID has not been added yet.'; return; }
   try { await handleRedirect(); } catch (e) { toast(e.message, 6000); }

@@ -38,7 +38,7 @@ The message must read correctly from the titles. The matcher tries, in order:
 2. Short forms from the word-swaps list, which works in both directions (2 = to, u = you).
 3. Rephrase ideas (`rephrase` list, e.g. happy = glad).
 4. Leaving out small filler words (`DROPPABLE`).
-5. As a last resort, a title containing the word plus extra words (flagged amber).
+5. A title containing the word plus extra words is never picked automatically; it is only offered as a suggestion under Change (since 4 Dec, after "see" became "See the Sky"). On first load, v3 clears old saved choices that had extra words, and the search cache (`rulesV`).
 Otherwise the part is shown as "no song" (red).
 - `readCheck()` compares the titles with the typed words. Red blocks sending; amber changes the button to "Send anyway".
 - After an add, the app re-reads the playlist and checks the last N URIs match what was sent, in order. After a delete, it checks the songs are gone. The result shows as a ✓ or a problem toast. Failed checks are never retried automatically, so nothing gets added twice.
