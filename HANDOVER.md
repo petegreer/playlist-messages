@@ -25,6 +25,13 @@ A phone web app (PWA) that turns a typed message into a sequence of Spotify song
 - **Composer controls:** Other version, Split, Join with next, Change (manual search), Remove. The draft is saved locally.
 - **Closed-app alerts:** these are not done by the app. Use IFTTT: Spotify "New track added to a playlist" → Notifications.
 
+## Added 4 Dec 2026
+- **Messages vs ordinary songs:** a song is a message only if the app saw it while it was under 24 h old (`msgKeys:<pid>`). Anything older when first seen is an ordinary playlist song, listed collapsed. "Just a song, not a message" moves a recent group out (`songKeys:<pid>`).
+- **Delete message:** queues a delete. Live: removes the URIs from the playlist (DELETE `/playlists/{id}/items`, body `{items:[{uri}]}`), but skips any URI that also appears elsewhere in the playlist, because Spotify removes every copy of a URI. The message is kept in the app as "Deleted" (`archive:<pid>`). Test mode: hides the songs locally (`testDel:<pid>`).
+- **Stand-down:** adds and deletes go into a queue (`pending`) with a configurable wait (Settings, default 1 min). Each item shows Cancel and Do it now. The queue runs while the app is open, and anything overdue runs at next open.
+- **Watch other playlists:** paste links in Settings. Every 2 min the app checks `snapshot_id` and the total; when they change it notifies "N new songs" (or "Updated" if the total isn't returned). In Development mode it can't read the contents of other people's playlists.
+- **Learning:** song picks per phrase (`learn`, from sends and Change picks) are used first next time. Word swaps (`swaps`, editable, with defaults like u = you, 2 = to) are tried when no song has the exact title.
+
 ## Ideas not done
 - Smarter segmentation (dynamic programming to minimise the number of songs, or prefer popular songs).
 - Push notifications when the app is closed (would need a server plus Web Push).

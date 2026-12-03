@@ -58,6 +58,7 @@ textarea{min-height:96px;resize:vertical}
 </header>
 
 <main>
+<div id="pending" class="hide" aria-live="polite"></div>
 <div id="testBanner" class="hide">Test mode: everything works, but nothing is added to Spotify.</div>
 
 <!-- SIGN IN -->
@@ -98,6 +99,22 @@ textarea{min-height:96px;resize:vertical}
 .bub .meta{font-size:12px;opacity:.75;margin-top:4px}
 .bub.new{box-shadow:0 0 0 3px var(--warn)}
 .me .bub.test{background:transparent;color:var(--ink);border:2px dashed var(--accent)}
+#pending{position:sticky;top:calc(env(safe-area-inset-top) + 66px);z-index:4;margin:8px 16px 0;display:grid;gap:8px}
+.prow{display:flex;gap:8px;align-items:center;background:var(--panel2);border:1px solid var(--accent);border-radius:14px;padding:10px 12px}
+.prow>div{flex:1}.prow b{display:block;font-weight:500;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prow small{color:var(--accent2);font-size:13px}
+.bub.gone{opacity:.55;background:transparent!important;color:var(--ink)!important;border:1px dashed var(--mute)!important}
+.bub.gone .say{text-decoration:line-through;text-decoration-thickness:2px}
+.mact{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.me .mact .chip{background:#ffffff40;border-color:#00000030;color:#2a0f06}
+.note{font-size:13px;margin:8px 0 0}
+.older,.watch{margin:10px 2px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.older summary{cursor:pointer;color:var(--mute);font-size:14px}
+.older .tracks small{margin-left:auto;color:var(--mute);white-space:nowrap}
+.watch{display:grid;gap:4px;padding:6px 8px}
+.wrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:8px;border-radius:10px;text-decoration:none;color:var(--ink)}
+.wrow span{grid-row:2;font-size:13px;color:var(--mute)}.wrow em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-size:13px;color:var(--mute)}
+.wrow.fresh{background:var(--panel2)}.wrow.fresh em{color:var(--warn);font-weight:700}
+.list{list-style:none;margin:8px 0 0;padding:0}.list li{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.list li span{flex:1}
 #testBanner{background:var(--warn);color:#2a1a00;font-size:14px;font-weight:500;text-align:center;padding:8px 14px;margin:8px 16px 0;border-radius:12px}
 .bub.new::after{content:"new";position:absolute;top:-10px;right:12px;background:var(--warn);color:#2a1a00;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px}
 .tracks{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
@@ -164,6 +181,27 @@ textarea{min-height:96px;resize:vertical}
     <select id="plSel"></select>
     <label for="friendName">Your friend's name</label>
     <input type="text" id="friendName" placeholder="Friend">
+  </div>
+  <div class="card">
+    <h2>Stand-down</h2>
+    <label for="standSel" style="margin-top:0">Wait before adding or deleting songs (you can cancel during this time)</label>
+    <select id="standSel"><option value="0">No wait</option><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option></select>
+    <p class="muted" style="font-size:14px;margin:10px 0 0">Waiting actions run while the app is open. If you close it, they run next time you open it.</p>
+  </div>
+  <div class="card">
+    <h2>Watch other playlists</h2>
+    <p class="muted" style="margin:0">Paste a Spotify playlist link. The app checks every 2 minutes and tells you when songs are added.</p>
+    <div class="row" style="display:flex;gap:10px;margin-top:10px"><input type="text" id="watchIn" placeholder="https://open.spotify.com/playlist/…"><button class="btn small" id="watchAdd">Add</button></div>
+    <ul class="list" id="watchList"></ul>
+  </div>
+  <div class="card">
+    <h2>Learning</h2>
+    <p class="muted" style="margin:0">Word swaps are tried when no song has the exact title, one per line, like <b>u = you</b>. Your song choices are remembered and used first next time.</p>
+    <label for="swapsIn">Word swaps</label>
+    <textarea id="swapsIn" style="min-height:160px;font-size:15px"></textarea>
+    <div class="row" style="display:flex;gap:10px;margin-top:8px"><button class="btn small" id="swapsSave">Save swaps</button><button class="btn ghost small" id="swapsReset">Reset to defaults</button></div>
+    <label>Your usual songs</label>
+    <ul class="list" id="learnList"></ul>
   </div>
   <div class="card">
     <h2>Test mode</h2>
@@ -366,25 +404,186 @@ async function lookupNames() {
 }
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+/* ---------- messages vs ordinary playlist songs ----------
+   A song counts as a message if the app saw it while it was under 24 h old
+   (remembered in msgKeys), unless marked "just a song". Anything already older
+   than 24 h when first seen is an ordinary playlist song. */
+const DAY = 864e5;
+const keyOf = t => t.uri + '|' + t.at;
+const slimT = t => ({ id: t.id, uri: t.uri, name: t.name, artist: t.artist, at: t.at, ts: t.ts, by: t.by });
+function classify() {
+  const k = 'msgKeys:' + state.pid, keys = new Set(LS.get(k, []));
+  const songs = new Set(LS.get('songKeys:' + state.pid, []));
+  const cut = Date.now() - DAY; let ch = false;
+  for (const t of state.items) { const kk = keyOf(t); if (t.ts >= cut && !keys.has(kk) && !songs.has(kk)) { keys.add(kk); ch = true; } }
+  if (ch) LS.set(k, [...keys].slice(-5000));
+  state.msgKeys = keys; state.songKeys = songs;
+}
+const isMsg = t => state.msgKeys?.has(keyOf(t)) && !state.songKeys?.has(keyOf(t));
+const fmtAgo = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : dayFmt.format(new Date(ms)); };
+
 function renderInbox(loading) {
   const el = $('#vInbox');
   if (loading) { el.innerHTML = '<div class="loading">Loading the playlist…</div>'; return; }
-  const tests = LS.get('testSent:' + state.pid, []).map(t => ({ by: state.me.id, first: t.at, last: t.at, tracks: t.tracks, test: true }));
-  const msgs = group(state.items).concat(tests).sort((a, b) => a.first - b.first);
-  if (!msgs.length) { el.innerHTML = '<div class="empty">No songs yet. Tap <b>Write</b> to send the first message.</div>'; return; }
+  const pid = state.pid, me = state.me.id;
+  const tdel = new Set(LS.get('testDel:' + pid, []));
+  const live = state.items.filter(t => !tdel.has(keyOf(t)));
+  const msgItems = live.filter(isMsg), songItems = live.filter(t => !isMsg(t));
+  const groups = group(msgItems).map(g => ({ ...g, key: keyOf(g.tracks[0]) }));
+  const tests = LS.get('testSent:' + pid, []).map(t => ({ by: me, first: t.at, last: t.at, tracks: t.tracks, test: true, key: 'test|' + t.at }));
+  const arch = LS.get('archive:' + pid, []).map(a => ({ ...a, deleted: true }));
+  const msgs = groups.concat(tests, arch).sort((a, b) => a.first - b.first);
+  state.msgMap = new Map(msgs.filter(m => !m.deleted).map(m => [m.key, m]));
+  const watch = LS.get('watch', []);
+  const watchHtml = watch.length ? `<div class="watch">${watch.map(w => `<a class="wrow ${w.fresh ? 'fresh' : ''}" data-w="${esc(w.id)}" href="https://open.spotify.com/playlist/${esc(w.id)}" target="_blank" rel="noopener"><b>${esc(w.name || 'Playlist')}</b><span>${esc(w.owner || '')}</span><em>${w.fresh ? esc(w.fresh) : w.changedAt ? 'updated ' + esc(fmtAgo(w.changedAt)) : 'no changes yet'}</em></a>`).join('')}</div>` : '';
+  const songsHtml = songItems.length ? `<details class="older"><summary>${songItems.length} playlist song${songItems.length > 1 ? 's' : ''}, not messages</summary><ol class="tracks">${songItems.slice().reverse().slice(0, 200).map(t => `<li><b>${esc(t.name)}</b> <span>${esc(t.artist)}</span><small>${esc(dayFmt.format(new Date(t.ts)))}</small></li>`).join('')}</ol></details>` : '';
+  if (!msgs.length) { el.innerHTML = watchHtml + songsHtml + '<div class="empty">No messages yet. Songs added from now on will show here. Tap <b>Write</b> to send one.</div>'; return; }
   const seen = LS.get(seenKey(), 0);
   let lastDay = '';
-  el.innerHTML = msgs.map(m => {
+  el.innerHTML = watchHtml + songsHtml + msgs.map(m => {
     const d = new Date(m.first), day = dayFmt.format(d);
     const sep = day !== lastDay ? `<div class="day">${esc(day)}</div>` : ''; lastDay = day;
-    const mine = m.by === state.me.id;
-    const isNew = !mine && m.last > seen;
-    return `${sep}<div class="msg ${mine ? 'me' : ''}"><details class="bub ${isNew ? 'new' : ''} ${m.test ? 'test' : ''}">
+    const mine = m.by === me;
+    const isNew = !mine && !m.deleted && m.last > seen;
+    const tag = m.deleted ? `Deleted ${esc(fmtAgo(m.deletedAt))}${m.test ? ' (test)' : ''}, no longer on the playlist · ` : m.test ? 'Test only, not on Spotify · ' : '';
+    const acts = m.deleted ? (m.kept?.length ? `<p class="note">Kept on the playlist because they're also there as normal songs: ${esc(m.kept.join(', '))}</p>` : '')
+      : `<div class="mact"><button class="chip" data-del="${esc(m.key)}">Delete message</button>${!mine && !m.test ? `<button class="chip" data-song="${esc(m.key)}">Just a song, not a message</button>` : ''}</div>`;
+    return `${sep}<div class="msg ${mine ? 'me' : ''}"><details class="bub ${isNew ? 'new' : ''} ${m.test ? 'test' : ''} ${m.deleted ? 'gone' : ''}">
       <summary style="list-style:none;cursor:pointer"><p class="say">${m.tracks.map(t => `<span>${esc(t.name)}</span>`).join('')}</p>
-      <div class="meta">${m.test ? 'Test only, not on Spotify · ' : ''}${esc(nameOf(m.by))} ·${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''} · tap for list</div></summary>
+      <div class="meta">${tag}${esc(nameOf(m.by))} · ${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''} · tap for list</div></summary>
       <ol class="tracks">${m.tracks.map(t => `<li><b>${esc(t.name)}</b> <span>${esc(t.artist)}</span>${t.id ? `<a href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Play</a>` : ''}</li>`).join('')}</ol>
+      ${acts}
     </details></div>`;
   }).join('');
+}
+$('#vInbox').addEventListener('click', ev => {
+  const w = ev.target.closest('[data-w]');
+  if (w) { LS.set('watch', LS.get('watch', []).map(x => x.id === w.dataset.w ? { ...x, fresh: '' } : x)); setTimeout(renderInbox, 300); return; }
+  const d = ev.target.closest('[data-del]');
+  if (d) {
+    const m = state.msgMap.get(d.dataset.del); if (!m) return;
+    if (!isTest() && !m.test && !canWrite()) { toast('Sign in again (Settings) to allow changes to the playlist'); return; }
+    enqueue({ type: 'del', key: m.key, by: m.by, first: m.first, last: m.last, isTest: !!m.test, tkeys: m.tracks.map(keyOf), tracks: m.tracks.map(slimT),
+      label: 'Delete “' + m.tracks.map(t => t.name).join(' · ').slice(0, 70) + '”' });
+    return;
+  }
+  const s = ev.target.closest('[data-song]');
+  if (s) {
+    const m = state.msgMap.get(s.dataset.song); if (!m) return;
+    const k = 'songKeys:' + state.pid, set = new Set(LS.get(k, []));
+    m.tracks.forEach(t => set.add(keyOf(t))); LS.set(k, [...set]); state.songKeys = set;
+    renderInbox(); toast('Moved to playlist songs');
+  }
+});
+
+/* ---------- stand-down queue: adds and deletes wait, and can be cancelled ---------- */
+const standDown = () => +LS.get('standDown', 60);
+const pend = () => LS.get('pending', []);
+function setPend(a) { LS.set('pending', a); renderPending(); }
+function enqueue(op) {
+  op.id = rand(10); op.pid = state.pid; op.due = Date.now() + standDown() * 1000;
+  setPend(pend().concat(op));
+  if (!standDown()) tick();
+  else toast((op.type === 'add' ? 'Sending' : 'Deleting') + ' in ' + fmtSecs(standDown()) + '. Cancel at the top if you change your mind.', 4000);
+}
+const fmtSecs = s => s >= 3600 ? Math.round(s / 3600) + ' h' : s >= 60 ? Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0') : Math.max(0, Math.round(s)) + ' s';
+function renderPending() {
+  const a = pend(), el = $('#pending');
+  el.classList.toggle('hide', !a.length);
+  el.innerHTML = a.map(o => `<div class="prow"><div><b>${esc(o.label)}</b><small data-due="${o.due}">${o.err ? 'Retrying: ' + esc(o.err) : ''}</small></div>
+    <button class="chip" data-pnow="${esc(o.id)}">Do it now</button><button class="chip" data-pcancel="${esc(o.id)}">Cancel</button></div>`).join('');
+  renderPendingTimes();
+}
+function renderPendingTimes() {
+  document.querySelectorAll('#pending [data-due]').forEach(s => { if (!s.textContent.startsWith('Retrying')) s.textContent = (isTest() ? 'Test mode · ' : '') + 'in ' + fmtSecs((+s.dataset.due - Date.now()) / 1000); });
+}
+$('#pending').addEventListener('click', ev => {
+  const c = ev.target.closest('[data-pcancel]'); if (c) { setPend(pend().filter(o => o.id !== c.dataset.pcancel)); toast('Cancelled'); return; }
+  const n = ev.target.closest('[data-pnow]'); if (n) { setPend(pend().map(o => o.id === n.dataset.pnow ? { ...o, due: 0 } : o)); tick(); }
+});
+async function runOp(op) {
+  if (op.type === 'add') {
+    if (isTest()) { const k = 'testSent:' + op.pid; LS.set(k, LS.get(k, []).concat({ at: Date.now(), tracks: op.tracks })); }
+    else await addTracks(op.pid, op.uris);
+  } else await deleteMsg(op);
+}
+let ticking = false;
+async function tick() {
+  if (ticking || !state.me) { renderPendingTimes(); return; }
+  const due = pend().filter(o => o.due <= Date.now());
+  if (!due.length) { renderPendingTimes(); return; }
+  ticking = true;
+  for (const op of due) {
+    try {
+      await runOp(op);
+      setPend(pend().filter(o => o.id !== op.id));
+      toast(op.type === 'add' ? (isTest() ? 'Test message shown in Messages, nothing added to Spotify' : 'Message added to the playlist') : 'Message deleted' + (isTest() || op.isTest ? ' (test, Spotify unchanged)' : ' from the playlist, kept here'), 4500);
+    } catch (e) {
+      setPend(pend().map(o => o.id === op.id ? { ...o, err: e.message, due: Date.now() + 60000 } : o));
+      toast('Could not ' + (op.type === 'add' ? 'send' : 'delete') + ': ' + e.message, 5000);
+    }
+  }
+  ticking = false;
+  await refresh(true);
+  if (state.view === 'vInbox') renderInbox();
+}
+async function deleteMsg(op) {
+  const rec = { key: op.key, by: op.by, first: op.first, last: op.last, tracks: op.tracks, deletedAt: Date.now(), test: !!(op.isTest || isTest()), kept: [] };
+  if (op.isTest) {
+    LS.set('testSent:' + op.pid, LS.get('testSent:' + op.pid, []).filter(t => 'test|' + t.at !== op.key));
+  } else if (isTest()) {
+    const k = 'testDel:' + op.pid, set = new Set(LS.get(k, [])); op.tkeys.forEach(x => set.add(x)); LS.set(k, [...set]);
+  } else {
+    // Spotify removes every copy of a track URI, so skip any song that also sits elsewhere in the playlist.
+    const items = await loadItems(op.pid), mine = new Set(op.tkeys);
+    const others = new Set(items.filter(t => !mine.has(keyOf(t))).map(t => t.uri));
+    const uris = [...new Set(items.filter(t => mine.has(keyOf(t))).map(t => t.uri))].filter(u => !others.has(u));
+    rec.kept = op.tracks.filter(t => others.has(t.uri)).map(t => t.name);
+    for (let i = 0; i < uris.length; i += 100) {
+      const part = uris.slice(i, i + 100);
+      try { await api(`/playlists/${op.pid}/items`, { method: 'DELETE', body: JSON.stringify({ items: part.map(uri => ({ uri })) }) }); }
+      catch (e) { if ([400, 403, 404].includes(e.status)) await api(`/playlists/${op.pid}/tracks`, { method: 'DELETE', body: JSON.stringify({ tracks: part.map(uri => ({ uri })) }) }); else throw e; }
+    }
+  }
+  const k = 'archive:' + op.pid; LS.set(k, LS.get(k, []).concat(rec));
+}
+
+/* ---------- watching other people's playlists ---------- */
+const parsePl = s => (String(s).match(/playlist[/:]([A-Za-z0-9]{22})/) || String(s).trim().match(/^([A-Za-z0-9]{22})$/) || [])[1];
+async function fetchPl(id) {
+  const j = await api(`/playlists/${id}?fields=snapshot_id,name,owner(display_name,id),tracks(total),items(total)`);
+  return { snap: j.snapshot_id, name: j.name, owner: j.owner?.display_name || j.owner?.id || '', total: j.items?.total ?? j.tracks?.total ?? null };
+}
+async function pollWatch() {
+  const list = LS.get('watch', []); if (!list.length || !state.me) return;
+  let changed = false;
+  for (const w of list) {
+    try {
+      const p = await fetchPl(w.id);
+      if (w.snap && p.snap !== w.snap) {
+        const added = (p.total != null && w.total != null) ? p.total - w.total : null;
+        if (added === null || added > 0) {
+          const msg = added ? `${added} new song${added > 1 ? 's' : ''}` : 'Updated';
+          w.fresh = msg; w.changedAt = Date.now();
+          notify(`${p.name}: ${msg}`, `${p.owner}'s playlist has new additions`, 'watch-' + w.id);
+        }
+        changed = true;
+      }
+      Object.assign(w, { snap: p.snap, name: p.name, owner: p.owner, total: p.total });
+    } catch (e) { console.warn('watch', w.id, e); }
+  }
+  LS.set('watch', list);
+  if (changed && state.view === 'vInbox') renderInbox();
+}
+async function notify(title, body, tag) {
+  if (document.visibilityState === 'visible') { toast(title, 5000); return; }
+  try {
+    if (Notification.permission === 'granted') {
+      const reg = await navigator.serviceWorker?.ready;
+      const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag, renotify: true };
+      reg ? reg.showNotification(title, opts) : new Notification(title, opts);
+    }
+  } catch {}
 }
 
 async function refresh(force) {
@@ -397,25 +596,17 @@ async function refresh(force) {
     state.items = await loadItems(state.pid);
     state.snap = snap;
     if (!LS.get(seenKey(), 0)) LS.set(seenKey(), Math.max(0, ...state.items.map(t => t.ts)));
+    classify();
     await lookupNames();
     const after = newCount();
-    if (before >= 0 && after > before) notifyNew(after - before);
+    if (before >= 0 && after > before) {
+      const seen = LS.get(seenKey(), 0);
+      const fresh = state.items.filter(t => t.by !== state.me.id && t.ts > seen);
+      notify(nameOf(fresh[0]?.by) + ' sent a message', fresh.map(t => t.name).join(' · '), 'new-msg');
+    }
     if (state.view === 'vInbox') { renderInbox(); markSeen(); window.scrollTo(0, document.body.scrollHeight); }
     updateBadge();
   } catch (e) { if (force) toast(e.message); console.warn(e); }
-}
-async function notifyNew(n) {
-  const seen = LS.get(seenKey(), 0);
-  const fresh = state.items.filter(t => t.by !== state.me.id && t.ts > seen);
-  const text = fresh.map(t => t.name).join(' · ');
-  if (document.visibilityState === 'visible') { toast('New message: ' + text, 5000); return; }
-  try {
-    if (Notification.permission === 'granted') {
-      const reg = await navigator.serviceWorker?.ready;
-      const opts = { body: text, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'new-msg', renotify: true };
-      reg ? reg.showNotification(nameOf(fresh[0]?.by) + ' sent a message', opts) : new Notification('New message', opts);
-    }
-  } catch {}
 }
 
 /* ---------- song finding ---------- */
@@ -442,16 +633,52 @@ async function search(phrase) {
   LS.set('scache', SC);
   return out;
 }
+/* ---------- learning: favourite song per phrase, and word swaps ---------- */
+const DEFAULT_SWAPS = 'u = you\nur = your, you\'re\nr = are\n2 = to, too\n4 = for\nb = be\nc = see\ny = why\nim = i\'m\nive = i\'ve\ngonna = going to\nwanna = want to\ngotta = got to\nluv = love\ncuz = because, cause\ntho = though\nthru = through\nnite = night\ntonite = tonight\nok = okay\nxx = kiss';
+function swapMap() {
+  const m = new Map();
+  for (const line of String(LS.get('swaps', DEFAULT_SWAPS)).split('\n')) {
+    const [l, r] = line.split('=');
+    if (!l || !r) continue;
+    const key = norm(l); if (!key) continue;
+    m.set(key, r.split(',').map(norm).filter(Boolean));
+  }
+  return m;
+}
+function variants(words) {
+  const m = swapMap(); let out = [[]];
+  for (const w of words) {
+    const alts = [w].concat(m.get(norm(w)) || []);
+    out = out.flatMap(v => alts.map(a => v.concat(a))).slice(0, 6);
+  }
+  return out.map(v => v.join(' ')).filter(v => norm(v) !== norm(words.join(' ')));
+}
+const learned = () => LS.get('learn', {});
+function learnPick(phrase, t) {
+  const k = norm(phrase); if (!k || !t) return;
+  const L = learned(), cur = L[k];
+  L[k] = { id: t.id, uri: t.uri, name: t.name, artist: t.artist, img: t.img || '', n: (cur && cur.uri === t.uri ? cur.n : 0) + 1, at: Date.now() };
+  LS.set('learn', L);
+}
 async function match(words, maxLen = MAXLEN) {
   const segs = []; let i = 0;
+  const L = learned();
   while (i < words.length) {
     let found = null;
     for (let len = Math.min(maxLen, words.length - i); len >= 1; len--) {
-      const phrase = words.slice(i, i + len).join(' ');
+      const ws = words.slice(i, i + len), phrase = ws.join(' ');
+      const fav = L[norm(phrase)];
+      if (fav) { found = { words: ws, opts: [fav], i: 0, exact: true, learned: true }; break; }
       $('#progress').textContent = `Looking for a song called “${phrase}”…`;
       const r = await search(phrase);
-      if (r.exact.length) { found = { words: words.slice(i, i + len), opts: r.exact, i: 0, exact: true }; break; }
-      if (len === 1) found = { words: [words[i]], opts: r.loose, i: 0, exact: false };
+      if (r.exact.length) { found = { words: ws, opts: r.exact, i: 0, exact: true }; break; }
+      for (const v of variants(ws)) {               // try word swaps, e.g. "u" → "you"
+        $('#progress').textContent = `Trying “${v}” for “${phrase}”…`;
+        const rv = await search(v);
+        if (rv.exact.length) { found = { words: ws, opts: rv.exact, i: 0, exact: true, via: v }; break; }
+      }
+      if (found) break;
+      if (len === 1) found = { words: ws, opts: r.loose, i: 0, exact: false };
     }
     segs.push(found); i += found.words.length;
   }
@@ -470,7 +697,7 @@ function renderSegs() {
       <div class="n">${n + 1}</div>
       ${t?.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
       <div class="t"><b>${t ? esc(t.name) : 'No song found'}</b><span>${t ? esc(t.artist) : 'Tap Change to try other words'}</span>
-        <em>for “${esc(words)}”${t && !s.exact ? ' · no exact title, closest match' : ''}</em></div>
+        <em>for “${esc(words)}”${s.learned ? ' · your usual song' : ''}${s.via ? ' · via “' + esc(s.via) + '”' : ''}${t && !s.exact ? ' · no exact title, closest match' : ''}</em></div>
       <div class="acts">
         ${s.opts.length > 1 ? `<button class="chip" data-a="ver">Other version ${s.i + 1}/${s.opts.length}</button>` : ''}
         ${s.words.length > 1 ? '<button class="chip" data-a="split">Split</button>' : ''}
@@ -529,6 +756,7 @@ $('#segs').addEventListener('click', async ev => {
     }
     if (a === 'pick') {
       const t = s.chg.res[+b.dataset.k];
+      learnPick(s.words.join(' '), t);
       s.opts = [t].concat(s.opts.filter(o => o.uri !== t.uri)); s.i = 0; s.exact = true; s.chg = null; // the user chose it
     }
     renderSegs();
@@ -536,33 +764,23 @@ $('#segs').addEventListener('click', async ev => {
 });
 $('#segs').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('.chg input')) { ev.preventDefault(); ev.target.closest('.chg').querySelector('[data-a=cgo]').click(); } });
 
-async function addTracks(uris) {
+async function addTracks(pid, uris) {
   for (let i = 0; i < uris.length; i += 100) {
     const body = JSON.stringify({ uris: uris.slice(i, i + 100) });
-    try { await api(`/playlists/${state.pid}/items`, { method: 'POST', body }); }
-    catch (e) { if (e.status === 404 || e.status === 400 || e.status === 403) await api(`/playlists/${state.pid}/tracks`, { method: 'POST', body }); else throw e; }
+    try { await api(`/playlists/${pid}/items`, { method: 'POST', body }); }
+    catch (e) { if (e.status === 404 || e.status === 400 || e.status === 403) await api(`/playlists/${pid}/tracks`, { method: 'POST', body }); else throw e; }
   }
 }
-$('#sendBtn').addEventListener('click', async () => {
-  const picked = state.segs.filter(s => s.opts.length).map(s => s.opts[s.i]);
-  const uris = picked.map(t => t.uri);
-  if (!uris.length) return;
-  if (isTest()) {
-    const k = 'testSent:' + state.pid, list = LS.get(k, []);
-    list.push({ at: Date.now(), tracks: picked.map(t => ({ id: t.id, uri: t.uri, name: t.name, artist: t.artist })) });
-    LS.set(k, list);
-    state.segs = []; $('#msg').value = ''; renderSegs();
-    toast('Test mode: shown in Messages only, nothing added to Spotify', 4500);
-    show('vInbox'); return;
-  }
-  if (!canWrite()) { $('#sendNote').textContent = 'Sign in again (Settings) to allow adding songs.'; return; }
-  $('#sendBtn').disabled = true; $('#sendNote').textContent = 'Adding songs…';
-  try {
-    await addTracks(uris);
-    state.segs = []; $('#msg').value = ''; renderSegs();
-    toast('Sent ' + uris.length + ' songs');
-    await refresh(true); show('vInbox');
-  } catch (e) { $('#sendNote').textContent = 'Could not add: ' + e.message; $('#sendBtn').disabled = false; }
+$('#sendBtn').addEventListener('click', () => {
+  const segs = state.segs.filter(s => s.opts.length);
+  const picked = segs.map(s => s.opts[s.i]);
+  if (!picked.length) return;
+  if (!isTest() && !canWrite()) { $('#sendNote').textContent = 'Sign in again (Settings) to allow adding songs.'; return; }
+  segs.forEach(s => learnPick(s.words.join(' '), s.opts[s.i]));
+  enqueue({ type: 'add', uris: picked.map(t => t.uri), tracks: picked.map(t => ({ id: t.id, uri: t.uri, name: t.name, artist: t.artist })),
+    label: 'Send “' + picked.map(t => t.name).join(' · ').slice(0, 70) + '”' });
+  state.segs = []; $('#msg').value = ''; renderSegs();
+  show('vInbox');
 });
 
 /* ---------- settings ---------- */
@@ -574,6 +792,9 @@ async function renderSettings() {
   if (!playlists.length) { sel.innerHTML = '<option>Loading…</option>'; try { playlists = await loadPlaylists(); } catch (e) { toast(e.message); } }
   sel.innerHTML = (state.pid ? '' : '<option value="">Choose a playlist</option>') + playlists.map(p => `<option value="${esc(p.id)}" ${p.id === state.pid ? 'selected' : ''}>${esc(p.name)}${p.collaborative ? ' (collaborative)' : ''}</option>`).join('');
   updateMode();
+  $('#standSel').value = String(standDown());
+  $('#swapsIn').value = LS.get('swaps', DEFAULT_SWAPS);
+  renderWatchList(); renderLearnList();
   $('#notifBtn').textContent = ('Notification' in window && Notification.permission === 'granted') ? 'Alerts are on' : 'Turn on alerts';
 }
 $('#plSel').addEventListener('change', async e => {
@@ -596,7 +817,28 @@ $('#testBtn').addEventListener('click', () => {
   if (goLive && !canWrite()) { toast('Sign in again to give the app permission to add songs', 5000); setTimeout(login, 1200); }
   else toast(goLive ? 'Live: sending adds songs to Spotify' : 'Test mode on: nothing will be added to Spotify');
 });
-$('#clearTestBtn').addEventListener('click', () => { LS.del('testSent:' + state.pid); toast('Test messages cleared'); });
+$('#standSel').addEventListener('change', e => { LS.set('standDown', +e.target.value); toast('Stand-down set'); });
+$('#swapsSave').addEventListener('click', () => { LS.set('swaps', $('#swapsIn').value); toast('Word swaps saved'); });
+$('#swapsReset').addEventListener('click', () => { LS.del('swaps'); $('#swapsIn').value = DEFAULT_SWAPS; toast('Word swaps reset'); });
+function renderLearnList() {
+  const L = learned(), rows = Object.entries(L).sort((a, b) => b[1].n - a[1].n);
+  $('#learnList').innerHTML = rows.length ? rows.map(([k, t]) => `<li><span><b>${esc(k)}</b> → ${esc(t.name)} <small class="muted">${esc(t.artist)} · used ${t.n}×</small></span><button class="chip" data-forget="${esc(k)}">Forget</button></li>`).join('') : '<li><span class="muted">Nothing yet. Songs you send or pick with Change are remembered here.</span></li>';
+}
+$('#learnList').addEventListener('click', e => { const b = e.target.closest('[data-forget]'); if (!b) return; const L = learned(); delete L[b.dataset.forget]; LS.set('learn', L); renderLearnList(); });
+function renderWatchList() {
+  const w = LS.get('watch', []);
+  $('#watchList').innerHTML = w.map(x => `<li><span><b>${esc(x.name || x.id)}</b> <small class="muted">${esc(x.owner || '')}${x.total != null ? ' · ' + x.total + ' songs' : ''}</small></span><button class="chip" data-unwatch="${esc(x.id)}">Remove</button></li>`).join('');
+}
+$('#watchAdd').addEventListener('click', async () => {
+  const id = parsePl($('#watchIn').value);
+  if (!id) { toast('That doesn’t look like a Spotify playlist link'); return; }
+  const list = LS.get('watch', []);
+  if (list.some(x => x.id === id)) { toast('Already watching that one'); return; }
+  try { const p = await fetchPl(id); list.push({ id, ...p, fresh: '', changedAt: 0 }); LS.set('watch', list); $('#watchIn').value = ''; renderWatchList(); toast('Watching ' + p.name); }
+  catch (e) { toast('Could not open that playlist: ' + e.message); }
+});
+$('#watchList').addEventListener('click', e => { const b = e.target.closest('[data-unwatch]'); if (!b) return; LS.set('watch', LS.get('watch', []).filter(x => x.id !== b.dataset.unwatch)); renderWatchList(); });
+$('#clearTestBtn').addEventListener('click', () => { LS.del('testSent:' + state.pid); LS.del('testDel:' + state.pid); LS.set('archive:' + state.pid, LS.get('archive:' + state.pid, []).filter(a => !a.test)); toast('Test messages cleared'); });
 $('#friendName').addEventListener('input', e => LS.set('friendName', e.target.value.trim()));
 $('#notifBtn').addEventListener('click', async () => {
   if (!('Notification' in window)) { toast('This browser does not support alerts'); return; }
@@ -620,6 +862,8 @@ async function start() {
   show('vInbox'); renderInbox(true);
   await refresh(true);
   setInterval(() => refresh(false), POLL);
+  renderPending(); setInterval(tick, 1000);
+  pollWatch(); setInterval(pollWatch, 120000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(false); if (state.view === 'vInbox') markSeen(); } });
 }
 start();
