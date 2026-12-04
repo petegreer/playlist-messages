@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f7f9">
-<title>Mixtape Messages</title>
+<title>Weather</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -45,13 +45,13 @@ input[type=text],select,textarea{width:100%;font-size:16px;padding:12px 14px;bor
 textarea{min-height:96px;resize:vertical}
 </style>
 <header>
-  <h1 id="hTitle">Mixtape Messages<small id="hSub">Messages written in songs</small></h1>
+  <h1 id="hTitle">Weather<small id="hSub">Messages written in songs</small></h1>
   <span class="sp"></span>
   <button class="iconbtn hide" id="refreshBtn" aria-label="Check for new songs"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
 </header>
 
 <main>
-<div id="testBanner" class="hide"><strong>Test mode is on</strong><br>Test sends appear here. Spotify stays untouched.</div>
+<div id="testBanner" class="hide"><strong>Test mode</strong> · Spotify writes are off</div>
 <div id="pending" class="hide" aria-live="polite"></div>
 
 <!-- CONNECTION -->
@@ -110,8 +110,10 @@ textarea{min-height:96px;resize:vertical}
 .empty{text-align:center;color:var(--mute);padding:40px 20px}
 .loading{text-align:center;color:var(--mute);padding:30px}
 </style>
-<section id="vInbox" class="hide" aria-live="polite"></section>
-<section id="vPlaylist" class="hide" aria-label="Shared playlist"></section>
+<section id="vInbox" class="hide">
+  <div id="inboxWatch" class="watch hide"></div>
+  <div id="inboxMessages" aria-live="polite"></div>
+</section>
 
 <!-- WRITE -->
 <style>
@@ -193,14 +195,21 @@ textarea{min-height:96px;resize:vertical}
     <p class="muted" style="font-size:14px;margin:10px 0 0">Queued actions run on the next background check after their wait ends.</p>
   </div>
   <div class="card">
+    <h2>Playlist checks</h2>
+    <label for="checkPrimary">Shared playlist check interval</label>
+    <select id="checkPrimary"></select>
+    <label for="checkWatch">Watched playlists check interval</label>
+    <select id="checkWatch"></select>
+  </div>
+  <div class="card">
     <h2>Watch other playlists</h2>
-    <p class="muted" style="margin:0">Paste a Spotify playlist link. The Worker checks about every 2 minutes and sends alerts when Spotify reports an addition.</p>
+    <p class="muted" style="margin:0">Paste a Spotify playlist link to get alerts when songs are added.</p>
     <div class="row" style="display:flex;gap:10px;margin-top:10px"><input type="text" id="watchIn" placeholder="https://open.spotify.com/playlist/…"><button class="btn small" id="watchAdd">Add</button></div>
     <ul class="list" id="watchList"></ul>
   </div>
   <div class="card">
     <h2>Learning</h2>
-    <p class="muted" style="margin:0">Exact titles come first, followed by short forms, rephrase ideas, and omitted filler words. Extra-word titles are available under Change.</p>
+    <p class="muted" style="margin:0">Saved tracks and readable splits are tried first. New searches focus on short phrases. Extra-word titles are available under Change.</p>
     <label for="swapsIn">Word swaps</label>
     <textarea id="swapsIn" style="min-height:160px;font-size:15px"></textarea>
     <div class="row" style="display:flex;gap:10px;margin-top:8px"><button class="btn small" id="swapsSave">Save swaps</button><button class="btn ghost small" id="swapsReset">Reset to defaults</button></div>
@@ -244,7 +253,7 @@ textarea{min-height:96px;resize:vertical}
 </main>
 
 <style>
-nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .tab{position:relative;min-height:62px;border:0;background:transparent;color:var(--mute);font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .tab[aria-current=true]{color:var(--accent)}
 .tab .badge{position:absolute;top:8px;left:calc(50% + 8px);background:var(--warn);color:#2a1a00;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;padding:0 5px;line-height:18px}
@@ -253,7 +262,6 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 </style>
 <nav id="nav" class="hide">
   <button class="tab" data-v="vInbox"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>Messages<span class="badge hide" id="badge"></span></button>
-  <button class="tab" data-v="vPlaylist"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h16M4 16h8m4-2 4 3-4 3z"/></svg>Playlist</button>
   <button class="tab" data-v="vWrite"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Write</button>
   <button class="tab" data-v="vSettings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
 </nav>
@@ -261,11 +269,10 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 
 <link rel="stylesheet" href="material.css">
 <script type="module">
-import { norm, clean, keyOf, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5.2';
+import { norm, clean, keyOf, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
+const APP_VERSION = 'v5.3';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
-const MAXLEN = 6;
 const isTest = () => state.settings.testMode !== false;
 
 const $ = s => document.querySelector(s);
@@ -282,7 +289,7 @@ const rand = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
 
 const state = {
   settings: {}, me: null, pid: '', items: [], messages: [], songs: [], watch: [], learn: {}, queue: [],
-  seen: 0, playlists: [], segs: LS.get('draftSegsV5', []),
+  seen: 0, playlists: [], phraseSplits: {}, segs: LS.get('draftSegsV5', []),
 };
 let link = LS.get('workerConnection', null);
 let notificationRoute = new URLSearchParams(location.search);
@@ -387,11 +394,11 @@ async function migrateLocal() {
 }
 
 /* ---------- views ---------- */
-const viewTitles = { vLogin: 'Mixtape Messages', vInbox: 'Mixtape Messages', vPlaylist: 'Playlist', vWrite: 'Write', vSettings: 'Settings' };
+const viewTitles = { vLogin: 'Weather', vInbox: 'Weather', vWrite: 'Write', vSettings: 'Settings' };
 function updateHeader() {
   $('#hTitle').firstChild.textContent = viewTitles[state.view];
-  $('#hSub').textContent = state.view === 'vLogin' ? 'Private setup' : state.view === 'vPlaylist' ? '' : (state.plName || 'Shared playlist');
-  $('#testBanner').classList.toggle('hide', !isTest() || ['vLogin', 'vPlaylist'].includes(state.view));
+  $('#hSub').textContent = state.view === 'vLogin' ? 'Private setup' : (state.plName || 'Shared playlist');
+  $('#testBanner').classList.toggle('hide', !isTest() || state.view === 'vLogin');
 }
 function show(v) {
   for (const id of Object.keys(viewTitles)) $('#' + id).classList.toggle('hide', id !== v);
@@ -402,7 +409,6 @@ function show(v) {
   state.view = v;
   updateHeader();
   if (v === 'vInbox') { renderInbox(true); markSeen(); }
-  if (v === 'vPlaylist') renderPlaylist();
   if (v === 'vWrite') renderSegs();
   window.scrollTo(0, 0);
   if (v === 'vSettings') renderSettings().catch(err => toast(err.message));
@@ -437,47 +443,53 @@ const fmtAgo = ms => { const m = Math.round((Date.now() - ms) / 60000); return m
 
 let inboxContent;
 function renderInbox(force = false) {
-  const el = $('#vInbox');
+  renderWatchedPlaylists();
+  const el = $('#inboxMessages');
   const me = state.me?.id;
-  const msgs = state.messages, songItems = state.songs, watch = state.watch;
-  const signature = JSON.stringify([state.pid, msgs, songItems, watch]);
+  const msgs = state.messages, songItems = state.songs;
+  const signature = JSON.stringify([state.pid, msgs, songItems]);
   if (!force && signature === inboxContent) return;
   inboxContent = signature;
   const open = new Set([...el.querySelectorAll('details[open][data-message]')].map(node => node.dataset.message));
-  const watchHtml = watch.length ? `<div class="watch">${watch.map(w => `<a class="wrow ${w.fresh ? 'fresh' : ''}" data-w="${esc(w.id)}" href="https://open.spotify.com/playlist/${esc(w.id)}" target="_blank" rel="noopener"><b>${esc(w.name || 'Playlist')}</b><span>${esc(w.owner || '')}</span><em>${w.fresh ? esc(w.fresh) : w.changed_at ? 'updated ' + esc(fmtAgo(w.changed_at)) : 'no changes yet'}</em></a>`).join('')}</div>` : '';
-  const songsHtml = songItems.length ? `<details class="older"><summary>${songItems.length} playlist song${songItems.length > 1 ? 's' : ''}, not messages</summary><ol class="tracks">${songItems.slice().reverse().slice(0, 200).map(t => `<li><b>${esc(t.name)}</b> <span>${esc(t.artist)}</span><small>${esc(dayFmt.format(new Date(t.ts)))}</small></li>`).join('')}</ol></details>` : '';
-  if (!msgs.length) { el.innerHTML = watchHtml + songsHtml + '<div class="empty">No messages yet. Songs added from now on will show here. Tap <b>Write</b> to send one.</div>'; return; }
+  const songsOpen = el.querySelector('.older')?.open;
+  const songsHtml = songItems.length ? `<details class="older"${songsOpen ? " open" : ""}>
+    <summary><b>Other playlist tracks</b><span>${songItems.length} ${songItems.length === 1 ? 'song' : 'songs'}</span></summary>
+    <ol class="playlist-tracks" aria-label="Other tracks in playlist order">${playlistRows(songItems, { canRemove: true })}</ol>
+  </details>` : '';
+  if (!msgs.length) { el.innerHTML = songsHtml + '<div class="empty">No messages yet. Songs added from now on will show here. Tap <b>Write</b> to send one.</div>'; return; }
   const seen = state.seen;
   let lastDay = '';
-  el.innerHTML = watchHtml + songsHtml + msgs.map(m => {
+  el.innerHTML = songsHtml + msgs.map(m => {
     const d = new Date(m.first), day = dayFmt.format(d);
     const sep = day !== lastDay ? `<div class="day">${esc(day)}</div>` : ''; lastDay = day;
     const mine = m.by === me;
     const isNew = !mine && !m.deleted && m.last > seen;
+    const cover = m.tracks.find(t => t.img)?.img;
     const tag = m.deleted ? `Deleted ${esc(fmtAgo(m.deletedAt))}${m.test ? ' (test)' : ''} · ` : m.test ? 'Test only · ' : '';
     const check = m.check === 'checked' ? ' · ✓ Checked' : m.check ? ' · Check needs attention' : '';
     const acts = m.deleted ? (m.kept?.length ? `<p class="note">Kept on the playlist because they're also there as normal songs: ${esc(m.kept.join(', '))}</p>` : '')
       : `<div class="mact"><button class="chip" data-del="${esc(m.key)}">Delete message</button>${!mine && !m.test ? `<button class="chip" data-song="${esc(m.key)}">Just a song, not a message</button>` : ''}</div>`;
     return `${sep}<div class="msg ${mine ? 'me' : ''}"><details data-message="${esc(m.key)}" ${open.has(m.key) ? "open" : ""} class="bub ${isNew ? 'new' : ''} ${m.test ? 'test' : ''} ${m.deleted ? 'gone' : ''}">
-      <summary style="list-style:none;cursor:pointer"><p class="say">${m.tracks.map(t => `<span>${esc(t.name)}</span>`).join('')}</p>
-      <div class="meta">${tag}${esc(nameOf(m.by))} · ${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''}${check}</div></summary>
-      <ol class="tracks">${m.tracks.map(t => `<li><b>${esc(t.name)}</b> <span>${esc(t.artist)}</span>${t.id ? `<a href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Play</a>` : ''}</li>`).join('')}</ol>
+      <summary class="message-summary">
+        ${trackArtwork(cover)}
+        <div><p class="say">${m.tracks.map(t => `<span>${esc(t.name)}</span>`).join('')}</p>
+        <div class="meta">${isNew ? 'New · ' : ''}${tag}${esc(nameOf(m.by))} · ${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''}${check}</div></div>
+      </summary>
+      <ol class="playlist-tracks" aria-label="Songs in this message">${playlistRows(m.tracks, { linkTracks: !m.test, canRemove: !m.test && !m.deleted })}</ol>
       ${m.check && m.check !== 'checked' ? `<p class="note">${esc(m.check)}</p>` : ''}
       ${acts}
     </details></div>`;
   }).join('');
 }
 $('#vInbox').addEventListener('click', async ev => {
-  const watch = ev.target.closest('[data-w]');
-  if (watch) {
-    api('/watch/' + watch.dataset.w + '/seen', 'POST').then(() => refresh()).catch(err => toast(err.message));
-    return;
-  }
-  const button = ev.target.closest('[data-del], [data-song]');
+  const button = ev.target.closest('[data-del], [data-song], [data-track-key]');
   if (!button) return;
   button.disabled = true;
   try {
-    if (button.dataset.del) await enqueue({ type: 'del', key: button.dataset.del });
+    if (button.dataset.trackKey) await enqueue({
+      type: 'del', trackKey: button.dataset.trackKey, trackPos: Number(button.dataset.trackPos),
+    });
+    else if (button.dataset.del) await enqueue({ type: 'del', key: button.dataset.del });
     else {
       await api('/messages/' + encodeURIComponent(button.dataset.song) + '/song', 'POST');
       await refresh();
@@ -487,41 +499,128 @@ $('#vInbox').addEventListener('click', async ev => {
   finally { button.disabled = false; }
 });
 
-let playlistContent;
-function renderPlaylist() {
-  const el = $('#vPlaylist');
-  const { pid, plName, items } = state;
-  const signature = JSON.stringify([pid, plName, items]);
-  if (signature === playlistContent) return;
-  playlistContent = signature;
-  if (!pid) {
-    el.innerHTML = '<div class="empty"><p>Choose your shared playlist to see its tracks.</p><button class="btn ghost" id="choosePlaylist">Open Settings</button></div>';
-    $('#choosePlaylist').addEventListener('click', () => show('vSettings'));
-    return;
-  }
+function trackArtwork(url) {
+  return url ? `<img class="playlist-track-art" src="${esc(url)}" loading="lazy" alt="">`
+    : '<span class="playlist-track-art" aria-hidden="true">♪</span>';
+}
 
-  const cover = [...new Set(items.map(t => t.img).filter(Boolean))].slice(0, 4);
-  const title = plName || 'Shared playlist';
-  const rows = items.map((track, i) => {
+function playlistRows(items, { linkTracks = true, canRemove = false } = {}) {
+  return items.map((track, i) => {
     const uri = /^spotify:(track|episode):([a-zA-Z0-9]{22})$/.exec(track.uri);
-    const link = uri && `https://open.spotify.com/${uri[1]}/${uri[2]}`;
+    const link = linkTracks && uri && `https://open.spotify.com/${uri[1]}/${uri[2]}`;
     const tag = link ? 'a' : 'div';
     const details = [track.artist, track.album].filter(Boolean).join(' · ');
-    return `<li><${tag} class="playlist-row"${link ? ` href="${link}" target="_blank" rel="noopener"` : ''}>
-      <span class="playlist-position" aria-hidden="true">${i + 1}</span>
-      ${track.img ? `<img class="playlist-track-art" src="${esc(track.img)}" loading="lazy" alt="">` : '<span class="playlist-track-art" aria-hidden="true"></span>'}
+    const removable = canRemove && trackUri(track.uri) && Number.isSafeInteger(track.pos);
+    return `<li${removable ? ' class="can-remove"' : ''}><${tag} class="playlist-row"${link ? ` href="${link}" target="_blank" rel="noopener"` : ''}>
+      <span class="playlist-position" aria-hidden="true">${Number.isSafeInteger(track.pos) ? track.pos + 1 : i + 1}</span>
+      ${trackArtwork(track.img)}
       <span class="playlist-track"><strong>${esc(track.name)}</strong>${track.explicit || details ? `<small>${track.explicit ? '<abbr title="Explicit" class="ex">E</abbr>' : ''}${esc(details)}</small>` : ''}</span>
       <span class="playlist-duration">${fmtMs(track.ms)}</span>
-    </${tag}></li>`;
+    </${tag}>${removable ? `<button class="iconbtn track-remove" type="button" aria-label="Remove ${esc(track.name)} from playlist"
+      data-track-key="${esc(keyOf(track))}" data-track-pos="${track.pos}">×</button>` : ''}</li>`;
   }).join('');
-  const count = `${items.length} ${items.length === 1 ? 'track' : 'tracks'}`;
-  el.innerHTML = `<div class="playlist-overview">
-    <div class="playlist-cover" data-covers="${cover.length}" aria-hidden="true">${cover.length ? cover.map(url => `<img src="${esc(url)}" alt="">`).join('') : '<span>♪</span>'}</div>
-    <div class="playlist-description"><h2>${esc(title)}</h2>${plName || items.length ? `<p>${count}</p>` : ''}
-      <a class="btn playlist-open" href="https://open.spotify.com/playlist/${encodeURIComponent(pid)}" target="_blank" rel="noopener">Open in Spotify</a>
-    </div>
-  </div>
-  ${rows ? `<ol class="playlist-tracks" aria-label="Tracks in playlist order">${rows}</ol>` : `<p class="empty">${plName ? 'This playlist is empty.' : 'Waiting for the first playlist check.'}</p>`}`;
+}
+
+async function loadWatchTracks(panel, watchId, list, button, offset = 0) {
+  button.disabled = true;
+  button.textContent = 'Loading…';
+  try {
+    const page = await api('/watch/' + watchId + '/tracks?offset=' + offset);
+    if (!panel.isConnected) return;
+    list.insertAdjacentHTML('beforeend', playlistRows(page.tracks, { linkTracks: false }));
+    if (page.nextOffset === null) {
+      button.remove();
+      if (!list.children.length) panel.append('This playlist is empty.');
+    } else {
+      button.textContent = 'Show more tracks';
+      button.onclick = () => loadWatchTracks(panel, watchId, list, button, page.nextOffset);
+    }
+  } catch (e) {
+    if (!panel.isConnected) return;
+    if (e.status === 403 || e.status === 404) {
+      button.remove();
+      panel.append('Spotify didn’t share the tracks for this playlist.');
+    } else {
+      button.textContent = 'Retry loading tracks';
+      button.onclick = () => loadWatchTracks(panel, watchId, list, button, offset);
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function showWatchPanel(row, watch) {
+  row.querySelector('.watch-panel')?.remove();
+  const panel = document.createElement('div');
+  panel.className = 'watch-panel';
+  panel.dataset.snap = watch.snap || '';
+  row.append(panel);
+  if (watch.total == null) {
+    const player = document.createElement('iframe');
+    player.title = (watch.name || 'Playlist') + ' on Spotify';
+    player.className = 'watch-player';
+    player.src = 'https://open.spotify.com/embed/playlist/' + watch.id;
+    player.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+    player.loading = 'lazy';
+    panel.append(player);
+    return;
+  }
+  const list = document.createElement('ol');
+  list.className = 'playlist-tracks';
+  list.setAttribute('aria-label', 'Tracks in playlist order');
+  const button = document.createElement('button');
+  button.className = 'btn ghost small';
+  panel.append(list, button);
+  loadWatchTracks(panel, watch.id, list, button);
+}
+
+function renderWatchedPlaylists() {
+  const el = $('#inboxWatch');
+  const watches = new Map(state.watch.filter(w => /^[A-Za-z0-9]{22}$/.test(w.id)).map(w => [w.id, w]));
+  const existing = new Map([...el.children].map(row => [row.dataset.watch, row]));
+  for (const [id, row] of existing) if (!watches.has(id)) row.remove();
+  el.classList.toggle('hide', !watches.size);
+
+  let index = 0;
+  for (const [id, watch] of watches) {
+    let row = existing.get(id);
+    if (!row) {
+      row = document.createElement('details');
+      row.dataset.watch = id;
+      const summary = document.createElement('summary');
+      summary.className = 'wrow';
+      row.append(summary);
+      row.addEventListener('toggle', () => {
+        const current = state.watch.find(w => w.id === id);
+        if (!row.open || !current) {
+          row.querySelector('.watch-panel')?.remove();
+          return;
+        }
+        showWatchPanel(row, current);
+        if (current.fresh) {
+          api('/watch/' + id + '/seen', 'POST').then(() => {
+            const viewed = state.watch.find(w => w.id === id);
+            if (viewed?.snap === current.snap) viewed.fresh = '';
+            renderWatchedPlaylists();
+          }).catch(err => toast(err.message));
+        }
+      });
+    }
+    if (el.children[index] !== row) el.insertBefore(row, el.children[index] || null);
+    index++;
+
+    const status = watch.fresh || (watch.changedAt ? 'Updated ' + fmtAgo(watch.changedAt) : '');
+    const summary = row.firstElementChild;
+    const label = JSON.stringify([watch.name, watch.owner, status, watch.fresh]);
+    if (summary.dataset.label !== label) {
+      summary.dataset.label = label;
+      summary.classList.toggle('fresh', !!watch.fresh);
+      summary.innerHTML = `<b>${esc(watch.name || 'Playlist')}</b>${watch.owner ? `<span>${esc(watch.owner)}</span>` : ''}
+        ${status ? `<em>${esc(status)}</em>` : ''}`;
+    }
+    const panel = row.querySelector('.watch-panel');
+    if (row.open && panel && panel.dataset.snap !== (watch.snap || '')) showWatchPanel(row, watch);
+  }
 }
 
 const standDown = () => state.settings.standDownSec ?? 60;
@@ -579,41 +678,46 @@ async function refresh() {
   Object.assign(state, data, { pid: data.settings.pid || '' });
   renderPending();
   if (state.view === 'vInbox') { renderInbox(); markSeen(); }
-  if (state.view === 'vPlaylist') renderPlaylist();
   updateBadge();
   if (state.view) updateHeader();
 }
 
 /* ---------- song finding ---------- */
-const SC = new Map();
-async function search(phrase) {
-  const k = norm(phrase);
-  if (!k) return { exact: [], loose: [] };
-  const c = SC.get(k);
-  if (c && Date.now() - c.t < 14 * 864e5) return c;
-  const clean_ = phrase.replace(/"/g, '');
-  const queries = [`track:"${clean_}"`, `"${clean_}"`, clean_];   // field search first, then broader
-  const nw = k.split(' ').length;
-  const pages = nw <= 2 ? 5 : nw <= 4 ? 2 : 1;
-  let res = [], exact = [];
-  for (const qs of queries) {
-    for (let p = 0; p < pages; p++) {
-      const got = await api('/search', 'POST', { phrase: qs, offset: p * 10 });
-      res = res.concat(got);
-      exact = exact.concat(got.filter(t => t && clean(t.name) === k));
-      if (got.length < 10 || exact.length >= 3) break;
-    }
-    if (exact.length) break;
+const phraseMemory = new Map();
+const MAX_NEW_PHRASES = 6;
+const searchBudget = () => ({ remaining: MAX_NEW_PHRASES, pause: '' });
+function cachedPhrase(key) {
+  const result = phraseMemory.get(key);
+  return result?.expiresAt > Date.now() ? result : null;
+}
+
+async function lookupPhrase(phrase, budget) {
+  const key = norm(phrase);
+  if (!key || key.split(' ').length > MAXLEN) return null;
+  const cached = cachedPhrase(key);
+  if (cached) return cached;
+  try {
+    const result = await api('/search/phrase', 'POST', {
+      phrase, artist: LIB.get(key)?.artist, cacheOnly: !budget.remaining || !!budget.pause,
+    });
+    if (!result) return null;
+    if (result.searched) budget.remaining--;
+    phraseMemory.set(key, result);
+    return result;
+  } catch (e) {
+    if (e.status !== 429) throw e;
+    budget.pause = e.message;
+    return null;
   }
-  const seen = new Set();
-  const dedupe = a => a.filter(Boolean).filter(t => { const key = norm(t.name + '|' + t.artist); if (seen.has(key)) return false; seen.add(key); return true; });
-  const out = { t: Date.now(), exact: dedupe(exact), loose: [] };
-  out.loose = dedupe(res);
-  SC.set(k, out);
-  return out;
+}
+
+async function manualSearch(phrase) {
+  const tracks = await api('/search', 'POST', { phrase });
+  return [...new Map(tracks.map(track => [track.uri, track])).values()]
+    .sort((a, b) => Number(clean(b.name) === norm(phrase)) - Number(clean(a.name) === norm(phrase)));
 }
 /* ---------- matching order ----------
-   1 exact title (your usual song, then the song library, then search)
+   1 remembered readable picks, then exact titles from the library or search
    2 readable short form, e.g. 2 = to, u = you (word swaps, both directions)
    3 slight rewording that means the same (rephrase list)
    4 small filler words (the, is, a…) can be left out
@@ -690,7 +794,6 @@ wait = hold on
 want = need
 need = want
 tired = sleepy`;
-const DROPPABLE = new Set(['a', 'an', 'the', 'is', 'am', 'are', 'was', 'so', 'just', 'very', 'really', 'that', 'of']);
 // Starter library of well-known songs for common words and phrases: words | title | artist.
 const LIBRARY = `hello|Hello|Adele
 goodbye|Goodbye|Spice Girls
@@ -765,15 +868,36 @@ i will always love you|I Will Always Love You|Whitney Houston
 because|Because|The Beatles
 if|If|Bread`;
 const LIB = new Map(LIBRARY.split('\n').map(l => l.split('|')).map(([w, t, ar]) => [norm(w), { title: t, artist: ar }]));
-async function libLookup(k) {
-  const entry = LIB.get(k);
-  if (!entry) return null;
-  const cacheKey = 'lib|' + k;
-  if (SC.has(cacheKey)) return SC.get(cacheKey);
-  const result = await api('/search', 'POST', { phrase: `track:"${entry.title}" artist:"${entry.artist}"` });
-  const hit = result.find(t => clean(t.name) === k && t.artist.split(', ').some(a => norm(a) === norm(entry.artist))) || null;
-  SC.set(cacheKey, hit);
-  return hit;
+const longPhrases = new Set(`all you need is love
+as good as it gets
+as long as you love me
+at the end of the day
+back to square one
+by the skin of my teeth
+can't help falling in love
+don't let me down
+every breath you take
+here comes the sun
+how deep is your love
+i'll be there for you
+in the blink of an eye
+in the middle of nowhere
+it's a small world
+just the way you are
+let the good times roll
+no place like home
+on top of the world
+out of sight out of mind
+take my breath away
+thank god it's friday
+when the going gets tough
+you make me feel
+you're my best friend`.split('\n').map(norm));
+const unfinished = new Set(['a', 'an', 'and', 'of', 'or', 'the']);
+function searchable(phrase) {
+  const words = phrase.split(' ');
+  return (words.length === 1 || (words.length <= 3 && !unfinished.has(words.at(-1)))) ||
+    LIB.has(phrase) || longPhrases.has(phrase);
 }
 function parseList(txt, both) {
   const m = new Map();
@@ -816,48 +940,91 @@ async function learnPick(phrase, track, kind) {
   state.learn[k] = { ...track, n: (previous?.uri === track.uri ? previous.n : 0) + 1 };
 }
 const prog = txt => { $('#progress').textContent = txt; };
-async function findFor(ws, kind) {
-  const phrase = ws.join(' '), k = norm(phrase);
-  const fav = learned()[k];
-  if (fav && kindFor(ws, fav).kind === kind) return { words: ws, opts: [fav], i: 0, ...kindFor(ws, fav), learned: true };
+const readableKinds = ['exact', 'swap', 'reword'];
+
+function rememberedPick(words) {
+  const track = learned()[norm(words.join(' '))];
+  if (!track) return null;
+  const type = kindFor(words, track);
+  return readableKinds.includes(type.kind) ? { words, opts: [track], i: 0, ...type, learned: true } : null;
+}
+
+function rememberedReading(words) {
+  const direct = rememberedPick(words);
+  if (direct) return [direct];
+  const split = state.phraseSplits[norm(words.join(' '))];
+  if (!split?.length) return null;
+
+  const reading = [];
+  let start = 0;
+  for (const part of split) {
+    let end = start + 1;
+    while (end <= words.length && norm(words.slice(start, end).join(' ')) !== part.phrase) end++;
+    if (end > words.length) return null;
+    const piece = words.slice(start, end);
+    const segment = part.dropped && piece.every(word => DROPPABLE.has(norm(word)))
+      ? { words: piece, opts: [], i: 0, kind: 'dropped' }
+      : rememberedPick(piece);
+    if (!segment) return null;
+    reading.push(segment);
+    start = end;
+  }
+  return start === words.length ? reading : null;
+}
+
+async function findFor(words, kind, budget) {
+  const phrase = words.join(' '), key = norm(phrase);
   if (kind === 'exact') {
     prog(`Looking for a song called “${phrase}”…`);
-    const lib = await libLookup(k);
-    if (lib) return { words: ws, opts: [lib], i: 0, kind, lib: true };
-    const { exact } = await search(phrase);
-    return exact.length ? { words: ws, opts: exact, i: 0, kind } : null;
+    const result = await lookupPhrase(phrase, budget);
+    const exact = (result?.exact || []).filter(t => clean(t.name) === key);
+    return exact.length ? { words, opts: exact, i: 0, kind, lib: LIB.has(key) } : null;
   }
   const map = kind === 'swap' ? swapMap() : rephraseMap();
-  for (const v of variants(ws, map)) {
-    prog(`Trying “${v}” for “${phrase}”…`);
-    const lib = kind === 'reword' ? await libLookup(v) : null;
-    const exact = lib ? [lib] : (await search(v)).exact;
-    const options = exact.filter(t => kindFor(ws, t).kind === kind);
-    if (options.length) return { words: ws, opts: options, i: 0, kind, via: v };
+  for (const variant of variants(words, map).filter(searchable)) {
+    prog(`Trying “${variant}” for “${phrase}”…`);
+    const known = learned()[variant];
+    const exact = known && clean(known.name) === variant ? [known] : (await lookupPhrase(variant, budget))?.exact || [];
+    const options = exact.filter(t => kindFor(words, t).kind === kind);
+    if (options.length) return { words, opts: options, i: 0, kind, via: variant };
   }
   return null;
 }
+
 async function match(words, maxLen = MAXLEN) {
-  const segs = []; let i = 0;
-  while (i < words.length) {
+  const budget = searchBudget();
+  const segs = [];
+  for (let start = 0; start < words.length;) {
+    const prefixes = [];
+    for (let len = Math.min(maxLen, words.length - start); len >= 1; len--) {
+      prefixes.push(words.slice(start, start + len));
+    }
+    const remembered = prefixes.map(rememberedReading).find(Boolean);
+    if (remembered) {
+      segs.push(...remembered);
+      start += remembered.reduce((count, segment) => count + segment.words.length, 0);
+      continue;
+    }
+
+    const candidates = prefixes.filter(piece => searchable(norm(piece.join(' '))));
     let found = null;
-    for (const kind of ['exact', 'swap', 'reword']) {
-      for (let len = Math.min(maxLen, words.length - i); len >= 1 && !found; len--) {
-        found = await findFor(words.slice(i, i + len), kind);
+    for (const kind of readableKinds) {
+      for (const piece of candidates) {
+        found = await findFor(piece, kind, budget);
+        if (found) break;
       }
       if (found) break;
     }
-    if (!found && DROPPABLE.has(norm(words[i]))) found = { words: [words[i]], opts: [], i: 0, kind: 'dropped' };
     if (!found) {
-      const w = [words[i]], k = norm(words[i]);
-      prog(`No exact title for “${words[i]}”, looking for the closest…`);
-      const r = await search(words[i]);
-      const extra = r.loose.filter(t => containsWord(t.name, k)).sort((x, y) => clean(x.name).length - clean(y.name).length);
-      found = { words: w, opts: [], i: 0, kind: 'missing', sugg: extra.slice(0, 6) };   // extra-word titles are only suggestions
+      const word = words[start], key = norm(word);
+      found = DROPPABLE.has(key) ? { words: [word], opts: [], i: 0, kind: 'dropped' } :
+        { words: [word], opts: [], i: 0, kind: 'missing', sugg: cachedPhrase(key)?.suggestions || [] };
     }
-    segs.push(found); i += found.words.length;
+    segs.push(found);
+    start += found.words.length;
   }
-  prog('');
+  const remaining = segs.some(segment => segment.kind === 'missing');
+  prog(remaining ? budget.pause || (!budget.remaining ? 'Reached the limit for new phrases. Tap Find songs again to check more.' : '') : '');
   return segs;
 }
 /* ---------- readability check: do the titles read back as the message? ---------- */
@@ -942,7 +1109,7 @@ async function findSongs() {
   const words = $('#msg').value.split(/\s+/).filter(w => norm(w));
   if (!words.length) { toast('Type a message first'); return; }
   $('#findBtn').disabled = true;
-  try { state.segs = await match(words); $('#progress').textContent = ''; renderSegs(); }
+  try { state.segs = await match(words); renderSegs(); }
   catch (e) { $('#progress').textContent = 'Search stopped: ' + e.message; }
   finally { $('#findBtn').disabled = false; }
 }
@@ -961,15 +1128,16 @@ $('#segs').addEventListener('click', async ev => {
     if (a === 'join') {
       const nx = state.segs[n + 1]; const words = s.words.concat(nx.words);
       $('#progress').textContent = `Looking for a song called “${words.join(' ')}”…`;
-      const joined = words.length <= MAXLEN ? await findFor(words, 'exact') : null;
+      const budget = searchBudget();
+      const joined = words.length <= MAXLEN ? rememberedPick(words) || await findFor(words, 'exact', budget) : null;
       if (joined) state.segs.splice(n, 2, joined);
-      else toast(`No song is called “${words.join(' ')}”`);
+      else toast(budget.pause || `No song is called “${words.join(' ')}”`);
       $('#progress').textContent = '';
     }
     if (a === 'chg') s.chg = s.chg ? null : { q: s.words.join(' '), res: s.sugg || [] };
     if (a === 'cgo') {
       const q = li.querySelector('input').value.trim(); if (!q) return;
-      const r = await search(q), lib = await libLookup(norm(q)); s.chg = { q, res: (lib ? [lib] : []).concat(r.exact, r.loose).filter((x, k, arr) => arr.findIndex(y => y.uri === x.uri) === k) };
+      s.chg = { q, res: await manualSearch(q) };
       if (!s.chg.res.length) toast('Nothing found for “' + q + '”');
     }
     if (a === 'pick') {
@@ -996,10 +1164,12 @@ $('#sendBtn').addEventListener('click', async () => {
   const signature = JSON.stringify([state.pid, isTest(), tracks.map(t => t.uri), $('#msg').value]);
   if (sendAttempt?.signature !== signature) sendAttempt = { signature, id: crypto.randomUUID() };
   try {
-    await enqueue({ type: 'add', tracks }, sendAttempt.id);
+    const reading = state.segs.map(s => ({
+      phrase: s.words.join(' '),
+      kind: s.kind === 'dropped' ? 'dropped' : kindFor(s.words, s.opts[s.i]).kind,
+    }));
+    await enqueue({ type: 'add', tracks, reading }, sendAttempt.id);
     sendAttempt = null;
-    const learned = segs.map(s => learnPick(s.words.join(' '), s.opts[s.i], kindFor(s.words, s.opts[s.i]).kind));
-    Promise.allSettled(learned);
     state.segs = [];
     $('#msg').value = '';
     renderSegs();
@@ -1017,6 +1187,8 @@ async function renderSettings() {
   $('#ver').textContent = APP_VERSION;
   $('#friendName').value = state.settings.friendName || '';
   $('#standSel').value = String(standDown());
+  $('#checkPrimary').value = String(state.settings.primaryCheckMin ?? DEFAULT_CHECKS.primaryCheckMin);
+  $('#checkWatch').value = String(state.settings.watchCheckMin ?? DEFAULT_CHECKS.watchCheckMin);
   $('#swapsIn').value = state.settings.swaps ?? DEFAULT_SWAPS;
   $('#rephraseIn').value = state.settings.rephrase ?? DEFAULT_REPHRASE;
   updateMode();
@@ -1067,6 +1239,11 @@ act('#testBtn', 'click', async () => {
     toast('Test mode is on. Pending live actions were cancelled.');
   }
 });
+const intervals = CHECK_INTERVALS.map(minutes => `<option value="${minutes}">Every ${minutes === 1 ? 'minute' : minutes + ' minutes'}</option>`).join('');
+$('#checkPrimary').innerHTML = intervals;
+$('#checkWatch').innerHTML = intervals;
+act('#checkPrimary', 'change', e => saveSettings({ primaryCheckMin: Number(e.target.value) }));
+act('#checkWatch', 'change', e => saveSettings({ watchCheckMin: Number(e.target.value) }));
 act('#standSel', 'change', e => saveSettings({ standDownSec: Number(e.target.value) }));
 act('#friendName', 'change', e => saveSettings({ friendName: e.target.value }));
 act('#swapsSave', 'click', () => saveSettings({ swaps: $('#swapsIn').value }));
@@ -1095,20 +1272,37 @@ $('#learnList').addEventListener('click', async e => {
 act('#resetLearn', 'click', async () => {
   if (!confirm('Clear saved songs and the search cache?')) return;
   await api('/learn', 'DELETE');
-  SC.clear();
+  phraseMemory.clear();
   await refresh();
   renderLearnList();
 });
 function renderWatchList() {
   $('#watchList').innerHTML = state.watch.map(w => `<li><span><b>${esc(w.name)}</b>
     <small class="muted">${esc(w.owner || '')}${w.total != null ? ' · ' + esc(w.total) + ' songs' : ''}${w.problem ? ' · ' + esc(w.problem) : ''}</small></span>
+    <select data-watch-interval="${esc(w.id)}" aria-label="Check interval for ${esc(w.name)}">
+      <option value="">Use default</option>${intervals}</select>
     <button class="chip" data-unwatch="${esc(w.id)}">Remove</button></li>`).join('');
+  $('#watchList').querySelectorAll('[data-watch-interval]').forEach(select => {
+    select.value = state.watch.find(w => w.id === select.dataset.watchInterval)?.check_min ?? '';
+  });
 }
 act('#watchAdd', 'click', async () => {
   await api('/watch', 'POST', { link: $('#watchIn').value });
   $('#watchIn').value = '';
   await refresh();
   renderWatchList();
+});
+$('#watchList').addEventListener('change', async e => {
+  const select = e.target.closest('[data-watch-interval]');
+  if (!select) return;
+  select.disabled = true;
+  try {
+    await api('/watch/' + select.dataset.watchInterval + '/interval', 'POST', {
+      minutes: select.value ? Number(select.value) : null,
+    });
+    await refresh();
+  } catch (err) { toast(err.message); }
+  finally { renderWatchList(); }
 });
 $('#watchList').addEventListener('click', async e => {
   const button = e.target.closest('[data-unwatch]');
@@ -1178,10 +1372,13 @@ act('#refreshBtn', 'click', async () => {
 
 function goToNotification() {
   const watch = notificationRoute.get('watch');
-  if (/^[A-Za-z0-9]{22}$/.test(watch || '')) {
-    api('/watch/' + watch + '/seen', 'POST').catch(() => {});
-    location.replace('https://open.spotify.com/playlist/' + watch);
-    return;
+  if (watch && state.watch.some(w => w.id === watch)) {
+    show('vInbox');
+    const row = [...$('#inboxWatch').children].find(el => el.dataset.watch === watch);
+    if (row) {
+      row.open = true;
+      requestAnimationFrame(() => row.scrollIntoView({ block: 'start' }));
+    }
   }
   const message = notificationRoute.get('message');
   const pid = notificationRoute.get('pid');
@@ -1209,10 +1406,7 @@ async function openApp() {
   show(state.pid && state.connected ? 'vInbox' : 'vSettings');
   renderPending();
   goToNotification();
-  if (state.connected) {
-    await api('/check', 'POST');
-    refreshSoon();
-  }
+  if (state.connected) refreshSoon();
 }
 async function start() {
   if ('serviceWorker' in navigator) {

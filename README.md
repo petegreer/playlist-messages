@@ -1,4 +1,4 @@
-# Mixtape Messages
+# Weather
 
 A personal phone app for sending messages as song titles on a shared Spotify playlist.
 

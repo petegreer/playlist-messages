@@ -1,0 +1,1 @@
+ALTER TABLE watch ADD COLUMN check_min INTEGER;
