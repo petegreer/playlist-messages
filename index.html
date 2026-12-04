@@ -267,7 +267,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5.5';
+const APP_VERSION = 'v5.6';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -538,6 +538,7 @@ async function loadWatchTracks(panel, watchId, list, button, offset = 0) {
     const page = await api('/watch/' + watchId + '/tracks?offset=' + offset);
     if (!panel.isConnected) return;
     list.insertAdjacentHTML('beforeend', playlistRows(page.tracks));
+    if (list.children.length) list.tabIndex = 0;
     if (page.nextOffset === null) {
       button.remove();
       if (!list.children.length) panel.append('This playlist is empty.');
@@ -582,6 +583,7 @@ function renderPlaylistPanel(row, playlist) {
   const items = playlist.primary ? state.items.filter(t => !isTest() || !t.hiddenInTest) : null;
   const signature = JSON.stringify(items || [playlist.snap, playlist.total]);
   if (panel?.dataset.signature === signature) return;
+  const scrollTop = panel?.querySelector('.playlist-tracks')?.scrollTop ?? 0;
   panel?.remove();
   if (!row.open) return;
   panel = document.createElement('div');
@@ -594,7 +596,12 @@ function renderPlaylistPanel(row, playlist) {
   panel.append(list);
   if (items) {
     list.innerHTML = playlistRows(items, { canRemove: true });
-    if (!items.length) panel.append(state.plName ? 'This playlist is empty.' : 'Waiting for the first playlist check.');
+    if (items.length) {
+      list.tabIndex = 0;
+      list.scrollTop = scrollTop;
+    } else {
+      panel.append(state.plName ? 'This playlist is empty.' : 'Waiting for the first playlist check.');
+    }
   } else {
     const button = document.createElement('button');
     button.type = 'button';

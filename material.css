@@ -247,6 +247,14 @@ nav {
   font-size: 14px;
 }
 .playlist-panel .playlist-row { color: #f5f7f9; }
+.playlist-panel .playlist-tracks {
+  max-height: min(15rem, 32dvh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #909aa8 transparent;
+}
+.playlist-panel .playlist-tracks:focus-visible { outline: 2px solid #96c2ff; outline-offset: -2px; }
 .playlist-panel :is(.playlist-position, .playlist-duration, .playlist-track small, .track-remove) { color: #c6cdd5; }
 .playlist-panel .playlist-track-art { background: #343d47; color: #e2ebf5; }
 .playlist-panel .playlist-tracks li + li { border-color: #ffffff18; }
