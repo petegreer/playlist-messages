@@ -168,7 +168,6 @@ nav {
 #vPlaylists { padding: 14px 16px; }
 #playlistTiles { display: grid; gap: 10px; }
 .playlist-tile {
-  background: var(--panel);
   border-radius: 16px;
   scroll-margin-top: calc(env(safe-area-inset-top) + 84px);
 }
@@ -183,6 +182,7 @@ nav {
   min-height: 58px;
   padding: 10px 12px;
   border-radius: 16px;
+  background-color: var(--playlist-color);
   color: #fff;
   cursor: pointer;
   list-style: none;
@@ -215,12 +215,25 @@ nav {
 .playlist-tile-status { max-width: 78px; text-align: right; }
 .playlist-tile-status.fresh { font-weight: 700; }
 .playlist-tile-summary::after { grid-column: 4; border-color: #fff; }
-.playlist-panel { padding: 4px 10px 10px; color: var(--mute); font-size: 14px; }
-.playlist-panel .playlist-tracks li + li { border-color: var(--panel2); }
-.playlist-panel .btn { margin-top: 6px; }
+.playlist-tile[open] > summary { border-radius: 16px 16px 0 0; }
+.playlist-panel {
+  padding: 4px 10px 10px;
+  border-radius: 0 0 16px 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--playlist-color) 26%, #15191e), #15191e 145px);
+  color: #d1d8df;
+  font-size: 14px;
+}
+.playlist-panel .playlist-row { color: #f5f7f9; }
+.playlist-panel :is(.playlist-position, .playlist-duration, .playlist-track small, .track-remove) { color: #c6cdd5; }
+.playlist-panel .playlist-track-art { background: #343d47; color: #e2ebf5; }
+.playlist-panel .playlist-tracks li + li { border-color: #ffffff18; }
+.playlist-panel .track-remove:hover { background: #ffffff24; }
+.playlist-panel .btn.ghost.small { margin-top: 6px; background: #323c49; color: #f5f7f9; }
+.playlist-panel .btn.ghost.small:hover { background: #434e5c; }
 .playlist-note { margin: 6px 0 0; }
 
 .playlist-tracks .can-remove { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; }
 .track-remove { font-size: 22px; font-weight: 400; color: var(--mute); }
 .track-remove:disabled { opacity: .45; }
 #watchList select { width: auto; min-width: 92px; padding: 6px; font-size: 12px; }
+.playlist-panel :is(button, .iconbtn):focus-visible { outline-color: #96c2ff; }

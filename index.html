@@ -649,7 +649,7 @@ function renderPlaylistTiles() {
     if (summary.dataset.label !== label) {
       summary.dataset.label = label;
       const color = [...id].reduce((value, char) => (value * 31 + char.charCodeAt(0)) % playlistColors.length, 0);
-      summary.style.backgroundColor = playlistColors[color];
+      row.style.setProperty('--playlist-color', playlistColors[color]);
       summary.innerHTML = `${cover ? `<img class="playlist-tile-color" src="${esc(cover)}" alt="">` : ''}
         ${trackArtwork(cover)}<span class="playlist-tile-name"><strong>${esc(name || 'Playlist')}</strong>
         ${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</span>
