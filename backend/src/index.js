@@ -1,9 +1,10 @@
-import { clean, DAY, norm } from '../../shared.js';
+import { CHECK_INTERVALS, DAY, DEFAULT_CHECKS, norm } from '../../shared.js';
 import { log, outbox, Problem, query, read, rows, save, withLease } from './db.js';
-import { addWatch, checkWatches, playlistId, spotifyPlaylists, syncPlaylist } from './playlists.js';
+import { addWatch, checkWatches, nextCheckAt, playlistId, spotifyPlaylists, syncPlaylist, watchTracks } from './playlists.js';
 import { deliverPush, subscription } from './push.js';
-import { conversation, enqueue, runQueue, trackUri, unpack } from './queue.js';
-import { connect, ORIGIN, slim, spotify, token } from './spotify.js';
+import { conversation, enqueue, runQueue, unpack } from './queue.js';
+import { lookupPhrase, manualSearch, rememberPick, usableLearn } from './search.js';
+import { connect, ORIGIN, spotify, token } from './spotify.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': ORIGIN,
@@ -15,7 +16,7 @@ const CORS = {
 };
 const json = (data, status = 200) => Response.json(data, { status, headers: CORS });
 const encoder = new TextEncoder();
-const safeSettings = s => ({ ...s, testMode: s.testMode !== false });
+const safeSettings = s => ({ ...DEFAULT_CHECKS, ...s, testMode: s.testMode !== false });
 
 async function hash(key) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(key)));
@@ -60,6 +61,7 @@ async function state(env) {
     db.prepare(`SELECT * FROM queue WHERE status IN ('pending','running','verifying')
       UNION ALL SELECT * FROM (SELECT * FROM queue WHERE status IN ('done','failed','cancelled') ORDER BY updated DESC LIMIT 30)`),
     db.prepare('SELECT 1 FROM push_subs LIMIT 1'),
+    db.prepare('SELECT phrase,parts FROM phrase_splits'),
   ]);
   const values = Object.fromEntries(result[0].results.map(r => [r.k, JSON.parse(r.v)]));
   const settings = safeSettings(values.settings);
@@ -71,6 +73,7 @@ async function state(env) {
     vapidPublicKey: env.VAPID_PUBLIC_KEY || null,
     watch: result[1].results.map(({ changed_at, next_check, ...w }) => ({ ...w, changedAt: changed_at })),
     learn: Object.fromEntries(result[2].results.map(r => [r.phrase, JSON.parse(r.json)])),
+    phraseSplits: Object.fromEntries(result[5].results.map(r => [r.phrase, JSON.parse(r.parts)])),
     queue: result[3].results.map(unpack),
     ...await conversation(db, settings.pid || '', settings, values.me),
   };
@@ -87,6 +90,12 @@ function applySettings(current, data) {
     if (![0, 10, 30, 60, 300, 900, 3600].includes(data.standDownSec)) throw new Problem('Invalid stand-down');
     next.standDownSec = data.standDownSec;
   }
+  for (const field of Object.keys(DEFAULT_CHECKS)) {
+    if (field in data) {
+      if (!CHECK_INTERVALS.includes(data[field])) throw new Problem('Invalid playlist check interval');
+      next[field] = data[field];
+    }
+  }
   for (const key of ['swaps', 'rephrase']) {
     if (data[key] === null) delete next[key];
     else if (typeof data[key] === 'string' && data[key].length < 32_000) next[key] = data[key];
@@ -95,9 +104,6 @@ function applySettings(current, data) {
   if (data.testMode === false) throw new Problem('Sign in to Spotify to enable live mode');
   return next;
 }
-
-const usableLearn = (phrase, t, kind) => trackUri(t?.uri) && typeof t.name === 'string' && !!phrase &&
-  (clean(t.name) === phrase || (['swap','reword'].includes(kind) && !(' ' + clean(t.name) + ' ').includes(' ' + phrase + ' ')));
 
 async function migrate(db, data) {
   if (await read(db, 'migrated')) return;
@@ -145,28 +151,11 @@ async function migrate(db, data) {
   await db.batch(batch);
 }
 
-async function search(env, data) {
-  const phrase = String(data.phrase || '').trim();
-  const offset = Number(data.offset || 0);
-  if (!phrase || phrase.length > 256 || ![0, 10, 20, 30, 40].includes(offset)) {
-    throw new Problem('Invalid search');
-  }
-  const key = JSON.stringify([phrase, offset]);
-  const cached = await query(env.DB, 'SELECT json FROM search_cache WHERE k=? AND t>?', key, Date.now() - 14 * DAY).first('json');
-  if (cached) return JSON.parse(cached);
-  const api = spotify(env);
-  const p = new URLSearchParams({ q: phrase, type: 'track', limit: '10', offset: String(offset) });
-  const result = await api('/search?' + p);
-  const tracks = (result.tracks?.items || []).filter(t => trackUri(t?.uri)).map(slim);
-  await query(env.DB, 'INSERT OR REPLACE INTO search_cache VALUES (?,?,?)', key, JSON.stringify(tracks), Date.now()).run();
-  return tracks;
-}
-
-async function maintenance(env, cron = false) {
+async function maintenance(env, { cron = false, force = false, checkAt = Date.now() } = {}) {
   const db = env.DB;
   try {
     await withLease(db, 'work', async assertLease => {
-      const settings = await read(db, 'settings');
+      const settings = safeSettings(await read(db, 'settings'));
       const me = await read(db, 'me');
       const api = spotify(env);
       let problem = '';
@@ -178,10 +167,17 @@ async function maintenance(env, cron = false) {
       const t = await read(db, 'tokens');
       if (t && !t.disconnected && me) {
         await step(async () => {
-          if (settings.pid) await syncPlaylist(db, api, settings, me, assertLease);
-          else await token(env);
+          if (!settings.pid) { await token(env); return; }
+          const next = await read(db, 'nextPrimaryCheck');
+          if (!force && next?.pid === settings.pid && next.at > checkAt) return;
+          const synced = await syncPlaylist(db, api, settings, me, assertLease);
+          if (synced.ready) await save(db, 'nextPrimaryCheck', {
+            pid: settings.pid, at: nextCheckAt(settings.primaryCheckMin, checkAt),
+          }).run();
         });
-        if (!problem || !/slow down|out of time/.test(problem)) await step(() => checkWatches(db, api));
+        if (!problem || !/slow down|out of time/.test(problem)) await step(() => checkWatches(db, api, {
+          minutes: settings.watchCheckMin, checkAt, force,
+        }));
       }
       await step(() => deliverPush(db, env));
       const last = await read(db, 'lastProblem');
@@ -196,6 +192,8 @@ async function maintenance(env, cron = false) {
         await db.batch([
           db.prepare('DELETE FROM log WHERE id < (SELECT id FROM log ORDER BY id DESC LIMIT 1 OFFSET 499)'),
           query(db, 'DELETE FROM search_cache WHERE t<?', Date.now() - 14 * DAY),
+          query(db, 'DELETE FROM phrase_results WHERE expires<=?', Date.now()),
+          query(db, 'DELETE FROM spotify_search_requests WHERE at<?', Date.now() - 30_000),
           db.prepare('DELETE FROM search_cache WHERE k IN (SELECT k FROM search_cache ORDER BY t DESC LIMIT -1 OFFSET 1200)'),
         ]);
       }
@@ -206,7 +204,7 @@ async function maintenance(env, cron = false) {
 }
 
 async function route(env, request, ctx) {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   const method = request.method;
   const origin = request.headers.get('Origin');
   if (origin && origin !== ORIGIN) throw new Problem('Origin forbidden', 403);
@@ -224,12 +222,12 @@ async function route(env, request, ctx) {
   if (!await authorized(key, env.APP_KEY_HASH || await read(db, 'appKeyHash'))) {
     throw new Problem('Invalid app key', 401);
   }
-  const kick = () => ctx.waitUntil(maintenance(env));
+  const kick = (force = false) => ctx.waitUntil(maintenance(env, { force }));
   if (method === 'GET' && pathname === '/api/state') return json(await state(env));
   if (method === 'GET' && pathname === '/api/log') {
     return json(await rows(db, 'SELECT t,level,msg FROM log ORDER BY id DESC LIMIT 50'));
   }
-  if (method === 'POST' && pathname === '/api/check') { kick(); return json({}, 202); }
+  if (method === 'POST' && pathname === '/api/check') { kick(true); return json({}, 202); }
   if (method === 'POST' && pathname === '/api/spotify/connect') {
     const data = await input(request);
     await withLease(db, 'work', () => connect(env, data));
@@ -251,9 +249,13 @@ async function route(env, request, ctx) {
   if (method === 'POST' && pathname === '/api/settings') {
     const data = await input(request);
     await withLease(db, 'work', async () => {
-      const settings = applySettings(await read(db, 'settings'), data);
+      const before = safeSettings(await read(db, 'settings'));
+      const settings = applySettings(before, data);
       await db.batch([
         save(db, 'settings', settings),
+        ...(before.primaryCheckMin !== settings.primaryCheckMin ? [save(db, 'nextPrimaryCheck', null)] : []),
+        ...(before.watchCheckMin !== settings.watchCheckMin ? [query(db, 'UPDATE watch SET next_check=max(0,next_check+?) WHERE next_check>0 AND check_min IS NULL',
+          (settings.watchCheckMin - before.watchCheckMin) * 60_000)] : []),
         ...(data.testMode === true ? [
           query(db, "UPDATE queue SET status='cancelled',updated=? WHERE test=0 AND status='pending'", Date.now()),
           log(db, 'Test mode enabled. Spotify writes blocked.'),
@@ -308,19 +310,17 @@ async function route(env, request, ctx) {
     });
     return json({});
   }
-  if (method === 'POST' && pathname === '/api/search') return json(await search(env, await input(request)));
+  if (method === 'POST' && pathname === '/api/search') return json(await manualSearch(env, await input(request)));
+  if (method === 'POST' && pathname === '/api/search/phrase') return json(await lookupPhrase(env, await input(request)));
   if (method === 'POST' && pathname === '/api/learn') {
     const { phrase, track, kind } = await input(request);
     const k = norm(phrase);
     if (kind === 'extra' || !usableLearn(k, track, kind)) return json({});
-    const t = { id: track.id, uri: track.uri, name: track.name, artist: track.artist, img: track.img, album: track.album, ms: track.ms, explicit: track.explicit };
-    await query(db, `INSERT INTO learn VALUES (?,?) ON CONFLICT(phrase) DO UPDATE SET json=json_set(excluded.json,'$.n',
-      CASE WHEN learn.json->>'uri'=excluded.json->>'uri' THEN coalesce(learn.json->>'n',0)+1 ELSE 1 END)`,
-      k, JSON.stringify({ ...t, n: 1, at: Date.now() })).run();
+    await rememberPick(db, k, track).run();
     return json({});
   }
   if (method === 'DELETE' && pathname === '/api/learn') {
-    await db.batch([db.prepare('DELETE FROM learn'), db.prepare('DELETE FROM search_cache')]);
+    await db.batch(['learn', 'search_cache', 'phrase_results', 'phrase_splits'].map(table => db.prepare('DELETE FROM ' + table)));
     return json({});
   }
   if (method === 'DELETE' && pathname.startsWith('/api/learn/')) {
@@ -329,17 +329,35 @@ async function route(env, request, ctx) {
   }
   if (method === 'POST' && pathname === '/api/watch') {
     const data = await input(request);
-    await addWatch(db, spotify(env), data.link);
+    const settings = safeSettings(await read(db, 'settings'));
+    await addWatch(db, spotify(env), data.link, settings.watchCheckMin);
     return json({});
   }
-  const watch = pathname.match(/^\/api\/watch\/([A-Za-z0-9]{22})(\/seen)?$/);
+  const watch = pathname.match(/^\/api\/watch\/([A-Za-z0-9]{22})(?:\/(seen|tracks|interval))?$/);
   if (watch && method === 'DELETE' && !watch[2]) {
     await query(db, 'DELETE FROM watch WHERE id=?', watch[1]).run();
     return json({});
   }
-  if (watch && method === 'POST' && watch[2]) {
+  if (watch && method === 'POST' && watch[2] === 'seen') {
     await query(db, "UPDATE watch SET fresh='' WHERE id=?", watch[1]).run();
     return json({});
+  }
+  if (watch && method === 'POST' && watch[2] === 'interval') {
+    const { minutes } = await input(request);
+    if (minutes !== null && !CHECK_INTERVALS.includes(minutes)) throw new Problem('Invalid playlist check interval');
+    await withLease(db, 'work', async () => {
+      const settings = safeSettings(await read(db, 'settings'));
+      const current = await query(db, 'SELECT check_min FROM watch WHERE id=?', watch[1]).first();
+      if (!current) throw new Problem('This playlist is no longer watched', 404);
+      const change = (minutes ?? settings.watchCheckMin) - (current.check_min ?? settings.watchCheckMin);
+      await query(db, 'UPDATE watch SET check_min=?, next_check=CASE WHEN next_check>0 THEN max(0,next_check+?) ELSE 0 END WHERE id=?',
+        minutes, change * 60_000, watch[1]).run();
+    });
+    return json({});
+  }
+  if (watch && method === 'GET' && watch[2] === 'tracks') {
+    const offset = Number(searchParams.get('offset') ?? 0);
+    return json(await watchTracks(db, spotify(env), watch[1], offset));
   }
   if (pathname === '/api/push/subscribe' && method === 'POST') {
     const sub = subscription((await input(request)).subscription);
@@ -351,7 +369,7 @@ async function route(env, request, ctx) {
     return json({});
   }
   if (pathname === '/api/push/test' && method === 'POST') {
-    await outbox(db, crypto.randomUUID(), { title: 'Mixtape Messages', body: 'Background alerts are connected.', route: { view: 'settings' } }).run();
+    await outbox(db, crypto.randomUUID(), { title: 'Weather', body: 'Background alerts are connected.', route: { view: 'settings' } }).run();
     kick();
     return json({}, 202);
   }
@@ -368,7 +386,7 @@ export default {
       return json({ error: 'The Worker could not complete the request' }, 500);
     }
   },
-  scheduled(_controller, env, ctx) {
-    ctx.waitUntil(maintenance(env, true));
+  scheduled(controller, env, ctx) {
+    ctx.waitUntil(maintenance(env, { cron: true, checkAt: controller.scheduledTime }));
   },
 };

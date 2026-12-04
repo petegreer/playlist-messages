@@ -1,5 +1,5 @@
-const C = 'mixtape-v5.2';
-const SHELL = ['./', './index.html', './material.css', './shared.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const C = 'mixtape-v5.3';
+const SHELL = ['./', './index.html', './material.css', './shared.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './weather-badge.png'];
 const shellUrls = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));
 
 self.addEventListener('install', event => {
@@ -31,10 +31,10 @@ self.addEventListener('fetch', event => {
 self.addEventListener('push', event => {
   let data = {};
   try { data = event.data?.json() || {}; } catch {}
-  event.waitUntil(self.registration.showNotification(data.title || 'Mixtape Messages', {
-    body: data.body || 'Open Mixtape Messages to check for updates.',
+  event.waitUntil(self.registration.showNotification(data.title || 'Weather', {
+    body: data.body || 'Open Weather to check for updates.',
     icon: './icon-192.png',
-    badge: './icon-192.png',
+    badge: './weather-badge.png',
     tag: data.tag,
     data: data.route,
   }));

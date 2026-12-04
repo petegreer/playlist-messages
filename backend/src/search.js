@@ -1,0 +1,125 @@
+import { clean, DAY, DROPPABLE, MAX_PHRASE_WORDS, norm, trackUri } from '../../shared.js';
+import { Problem, query, rows } from './db.js';
+import { slim, spotify } from './spotify.js';
+
+const SEARCH_WINDOW = 30_000;
+const SEARCH_LIMIT = 12;
+const MISS_TTL = 7 * DAY;
+const HIT_TTL = 30 * DAY;
+const titleContains = (title, phrase) => (' ' + clean(title) + ' ').includes(' ' + phrase + ' ');
+
+async function searchTracks(db, api, phrase, offset = 0) {
+  const key = JSON.stringify([phrase, offset]);
+  const cached = await query(db, 'SELECT json FROM search_cache WHERE k=? AND t>?', key, Date.now() - MISS_TTL).first('json');
+  if (cached !== null) return { tracks: JSON.parse(cached), searched: false };
+
+  const now = Date.now();
+  const slot = await query(db, `INSERT INTO spotify_search_requests (at)
+    SELECT ? WHERE (SELECT count(*) FROM spotify_search_requests WHERE at>?) < ? RETURNING id`,
+    now, now - SEARCH_WINDOW, SEARCH_LIMIT).first();
+  if (!slot) throw new Problem('Search paused briefly to stay within Spotify’s limit. Try again in about 30 seconds.', 429);
+
+  const p = new URLSearchParams({ q: phrase, type: 'track', limit: '10', offset: String(offset) });
+  const result = await api('/search?' + p);
+  if (!Array.isArray(result.tracks?.items)) throw new Problem('Spotify did not return search results', 502);
+  const tracks = result.tracks.items.filter(t => trackUri(t?.uri)).map(slim);
+  await query(db, 'INSERT OR REPLACE INTO search_cache VALUES (?,?,?)', key, JSON.stringify(tracks), now).run();
+  return { tracks, searched: true };
+}
+
+export async function manualSearch(env, data) {
+  const phrase = String(data.phrase || '').trim();
+  const offset = Number(data.offset || 0);
+  if (!phrase || phrase.length > 256 || ![0, 10, 20, 30, 40].includes(offset)) throw new Problem('Invalid search');
+  return (await searchTracks(env.DB, spotify(env), phrase, offset)).tracks;
+}
+
+export async function lookupPhrase(env, data) {
+  const phrase = String(data.phrase || '').trim().replace(/"/g, '');
+  const key = norm(phrase);
+  if (!key || phrase.length > 256 || key.split(' ').length > MAX_PHRASE_WORDS) throw new Problem('Invalid phrase');
+
+  const { DB: db } = env;
+  const row = await query(db, 'SELECT result,expires FROM phrase_results WHERE phrase=? AND expires>?',
+    key, Date.now()).first();
+  if (row) return { ...JSON.parse(row.result), expiresAt: row.expires, searched: false };
+  if (data.cacheOnly === true) return null;
+
+  const artist = String(data.artist || '').trim().replace(/"/g, '').slice(0, 100);
+  const titleQuery = `track:"${phrase}"`;
+  const queries = artist ? [titleQuery + ` artist:"${artist}"`, titleQuery]
+    : key.split(' ').length <= 2 ? [titleQuery, phrase] : [titleQuery];
+  const api = spotify(env);
+  const candidates = new Map();
+  let exact = [], searched = false;
+
+  for (const text of queries) {
+    const result = await searchTracks(db, api, text);
+    searched ||= result.searched;
+    const preferred = artist && text !== titleQuery;
+    for (const t of result.tracks) if (!candidates.has(t.uri)) candidates.set(t.uri, t);
+    exact = result.tracks.filter(t => clean(t.name) === key && (!preferred ||
+      t.artist.split(', ').some(name => norm(name) === norm(artist))));
+    if (exact.length) break;
+  }
+  if (!exact.length) exact = [...candidates.values()].filter(t => clean(t.name) === key);
+
+  const saved = {
+    exact: [...new Map(exact.map(t => [t.uri, t])).values()],
+    suggestions: [...candidates.values()].filter(t => clean(t.name) !== key && titleContains(t.name, key))
+      .sort((a, b) => clean(a.name).length - clean(b.name).length).slice(0, 6),
+  };
+  const expiresAt = Date.now() + (exact.length ? HIT_TTL : MISS_TTL);
+  await query(db, 'INSERT OR REPLACE INTO phrase_results VALUES (?,?,?,?)',
+    key, JSON.stringify(saved), +!exact.length, expiresAt).run();
+  return { ...saved, expiresAt, searched };
+}
+
+export const usableLearn = (phrase, track, kind) => trackUri(track?.uri) && typeof track.name === 'string' &&
+  !!phrase && (clean(track.name) === phrase ||
+    (['swap', 'reword'].includes(kind) && !titleContains(track.name, phrase)));
+
+export function rememberPick(db, key, track) {
+  const { id, uri, name, artist, img, album, ms, explicit } = track;
+  return query(db, `INSERT INTO learn VALUES (?,?) ON CONFLICT(phrase) DO UPDATE SET json=json_set(excluded.json,'$.n',
+    CASE WHEN learn.json->>'uri'=excluded.json->>'uri' THEN coalesce(learn.json->>'n',0)+1 ELSE 1 END)`,
+    key, JSON.stringify({ id, uri, name, artist, img, album, ms, explicit, n: 1, at: Date.now() }));
+}
+
+export async function rememberReading(db, reading, tracks) {
+  if (!Array.isArray(reading) || !reading.length || reading.length > 800) return [];
+  let nextTrack = 0;
+  const parts = reading.map(entry => {
+    const phrase = norm(entry?.phrase);
+    const dropped = entry?.kind === 'dropped';
+    const track = dropped ? null : tracks[nextTrack++];
+    const usable = phrase && phrase.length <= 256 && (dropped
+      ? phrase.split(' ').every(word => DROPPABLE.has(word))
+      : ['exact', 'swap', 'reword'].includes(entry?.kind) && usableLearn(phrase, track, entry.kind));
+    return { phrase, dropped, track, usable };
+  });
+  if (nextTrack !== tracks.length) return [];
+
+  const updates = parts.filter(p => p.usable && !p.dropped).map(p => rememberPick(db, p.phrase, p.track));
+  const possibleSplits = new Map();
+  for (let start = 0; start < parts.length - 1; start++) {
+    let compound = '', songCount = 0;
+    for (let end = start; end < parts.length; end++) {
+      const part = parts[end];
+      if (!part.usable) break;
+      compound = compound ? compound + ' ' + part.phrase : part.phrase;
+      if (compound.length > 256 || compound.split(' ').length > MAX_PHRASE_WORDS) break;
+      if (!part.dropped) songCount++;
+      if (songCount >= 2) {
+        possibleSplits.set(compound, parts.slice(start, end + 1).map(({ phrase, dropped }) => ({ phrase, dropped })));
+      }
+    }
+  }
+  if (possibleSplits.size) {
+    const missed = await rows(db, `SELECT phrase FROM phrase_results WHERE missed=1
+      AND phrase IN (SELECT value FROM json_each(?))`, JSON.stringify([...possibleSplits.keys()]));
+    updates.push(...missed.map(({ phrase }) => query(db, 'INSERT OR REPLACE INTO phrase_splits VALUES (?,?)',
+      phrase, JSON.stringify(possibleSplits.get(phrase)))));
+  }
+  return updates;
+}

@@ -1,4 +1,4 @@
-# Mixtape Messages Worker
+# Weather Worker
 
 The public GitHub Pages shell connects to a private single-user Worker. D1 holds one Spotify account, one Android push subscription, and the app data. Spotify authorization uses the existing PKCE client. Test mode starts on and the Worker checks it before every Spotify playlist write.
 
@@ -63,7 +63,11 @@ npm test
 
 The integration suite runs the bundled Worker and a temporary D1 database. It uses simulated Spotify and FCM responses and decrypts the Web Push payloads to check their contents.
 
-Workers Free has a 10 ms CPU limit and 50 external subrequests per invocation. Playlist reads stage up to 400 items per scan and carry the snapshot and cursor into later checks if needed. Watch checks run about every two minutes for a personal watch list. Pending operations run on or after their due time, normally on the next minute boundary. A Spotify rate limit can delay a check or execution, and a large playlist can take additional runs to verify. Review Cron Events and Errors in Cloudflare after deployment to verify CPU use. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
+Workers Free has a 10 ms CPU limit and 50 external subrequests per invocation. Playlist reads stage up to 400 items per scan and carry the snapshot and cursor into later checks if needed. The defaults are one minute for the shared playlist and two minutes for watched playlists. Change either in Settings → Playlist checks or set an individual interval in Watch other playlists. The minute schedule continues to run the action queue and verifies writes independently of the chosen check intervals. A Spotify rate limit can delay a check or execution, and a large playlist can take additional runs to verify. Review Cron Events and Errors in Cloudflare after deployment to verify CPU use. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
+
+## Search memory
+
+Weather stores confirmed track choices and readable phrase splits in D1. A successful exact search is cached for 30 days and a search with no exact title is cached for seven days. Provider errors and rate-limit responses never become misses. Automatic matching checks known readings first, searches up to six new phrases per pass, and saves longer queries for recognized expressions. Manual and automatic Spotify searches share a 12-request budget per 30 seconds and honor Spotify's Retry-After response.
 
 ## Section 5 acceptance on Pete’s Android phone
 
@@ -72,12 +76,13 @@ Complete the tests on the installed PWA. In Settings → Activity, confirm a rec
 | Test | What to do | Expected result |
 | --- | --- | --- |
 | Test mode | Leave Test mode on. Queue a test send and a test delete, including a delete of a live message. Check Activity and open the playlist in Spotify. | The test message and simulated deletion show as checked. Activity records zero Spotify writes. The Spotify playlist stays the same. |
-| Closed app | After the Worker has checked the shared playlist, swipe Mixtape Messages away from Android Recents. Ask your friend to add two tracks together to the shared playlist. Keep the app closed. | A notification arrives in about 90 seconds, with both titles in order. Tapping it opens the corresponding message. |
+| Closed app | After the Worker has checked the shared playlist, swipe Weather away from Android Recents. Ask your friend to add two tracks together to the shared playlist. Keep the app closed. | A notification arrives in about 90 seconds, with both titles in order. Tapping it opens the corresponding message. |
 | Stand-down | Select 5 minutes. Queue a send and swipe the app away. Repeat with a second send and tap Cancel before its due time. Start in test mode, then repeat in live mode on an approved playlist. | The first send runs at or shortly after its due time. A push confirms the check and the message shows ✓ Checked. The cancelled send stays cancelled and makes no change. |
 | Delete and duplicate | In live mode on the approved playlist, create a message with one unique track and one track that appears elsewhere in the playlist. Delete the message and wait through stand-down. | The unique track disappears, the protected URI stays, and the deleted message remains marked Deleted and ✓ Checked. Its details list the kept song. |
+| Individual track | Expand Other playlist tracks or a message in Messages. Tap the remove control beside one song, and review or cancel it in the stand-down queue. Repeat in test mode and then on the approved live playlist. | Weather checks the selected song after removal and keeps records of completed deletes. An individual duplicate is kept, and Activity explains why. |
 | 24-hour rule | Select a playlist with tracks already over 24 hours old. Add a new track and check again after it reaches 24 hours of age. | The old tracks appear as ordinary playlist songs. The new message stays a message after 24 hours. |
-| Watch | Add a public playlist that a collaborator can update, wait for its baseline check, swipe away the app, and have them add a song. | A push reports the increase or an update when Spotify omits a total. Tapping it opens that playlist. |
+| Watch | Add a public playlist that a collaborator can update, wait for its baseline check, swipe away the app, and have them add a song. | A push reports the increase or an update when Spotify omits a total. Tapping it expands the watched playlist in Weather. |
 | Spotify expiry | Use an isolated D1 deployment with a dedicated test session and push subscription. Set the stored token expiry in the past and replace that test session’s refresh token with an invalid value in the D1 console. Wait for a scheduled check. | A single Sign in again push opens Settings. Reconnect Spotify and check that a later scheduled run succeeds. |
-| Secrets and version | Review Git and Worker logs. Check Settings → App version and inspect the Cache Storage name. | No secrets or app key in Git or logs. Version is v5.2 and the shell cache is mixtape-v5.2. |
+| Secrets and version | Review Git and Worker logs. Check Settings → App version and inspect the Cache Storage name. | No secrets or app key in Git or logs. Version is v5.3 and the shell cache is mixtape-v5.3. |
 
 Only use live mode after you approve the playlist changes. Turn test mode back on when the live tests are finished.

@@ -1,9 +1,9 @@
-import { group, keyOf } from '../../shared.js';
+import { group, keyOf, trackUri } from '../../shared.js';
 import { log, outbox, Problem, query, rows } from './db.js';
 import { mirror, syncPlaylist } from './playlists.js';
 import { fallbackStatus } from './spotify.js';
+import { rememberReading } from './search.js';
 
-export const trackUri = uri => /^spotify:track:[A-Za-z0-9]{22}$/.test(uri || '');
 export const unpack = row => ({ ...JSON.parse(row.json), id: row.id, type: row.type, pid: row.pid, due: row.due,
   status: row.status, test: !!row.test, check: row.check_result });
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -20,12 +20,17 @@ export async function conversation(db, pid, settings, me) {
   ]);
   const playlist = result[3].results[0];
   const archive = result[1].results.map(x => ({ ...JSON.parse(x.json), deleted: true }));
-  const hidden = new Set(archive.filter(a => !a.test || settings.testMode !== false)
-    .filter(a => !a.isTest).flatMap(a => a.tkeys || a.tracks.map(keyOf)));
   const items = result[0].results.map(row => ({ ...JSON.parse(row.json), kind: row.kind, check: row.check_result }));
+  const hidden = new Set(archive.filter(a => !a.test || settings.testMode !== false)
+    .filter(a => !a.isTest && !a.singleTrack).flatMap(a => a.tkeys || a.tracks.map(keyOf)));
+  const copies = new Map();
+  for (const t of items) copies.set(keyOf(t), (copies.get(keyOf(t)) || 0) + 1);
+  const simulatedTracks = settings.testMode === false ? [] : archive.filter(a => a.test && a.singleTrack).flatMap(a => a.tracks);
+  const hiddenCopies = new Set(simulatedTracks.map(t => copies.get(keyOf(t)) > 1 ? keyOf(t) + '|' + t.pos : keyOf(t)));
+  const visible = t => !hidden.has(keyOf(t)) && !hiddenCopies.has(keyOf(t)) && !hiddenCopies.has(keyOf(t) + '|' + t.pos);
   const tests = result[2].results.map(x => ({ ...JSON.parse(x.json), by: me?.id, first: x.at, last: x.at, key: x.id, test: true }));
-  const messages = group(items.filter(t => t.kind === 'msg' && !hidden.has(keyOf(t))));
-  const songs = items.filter(t => t.kind !== 'msg' && !hidden.has(keyOf(t)));
+  const messages = group(items.filter(t => t.kind === 'msg' && visible(t)));
+  const songs = items.filter(t => t.kind !== 'msg' && visible(t));
   for (const m of messages) {
     const checks = m.tracks.map(t => t.check).filter(Boolean);
     m.check = checks.find(c => c !== 'checked') || checks[0];
@@ -51,6 +56,16 @@ export async function enqueue(db, settings, me, input) {
       id: t.uri.split(':').at(-1), uri: t.uri, name: t.name.slice(0, 512), artist: String(t.artist || '').slice(0, 512),
     }));
     op = { tracks, uris: tracks.map(t => t.uri) };
+  } else if (typeof input.trackKey === 'string') {
+    if (!Number.isSafeInteger(input.trackPos) || input.trackPos < 0) throw new Problem('Invalid playlist position');
+    const stored = await query(db, 'SELECT json FROM items WHERE pid=? AND pos=? AND key=?',
+      pid, input.trackPos, input.trackKey).first('json');
+    if (!stored) throw new Problem('That song moved. Refresh the playlist and select it again.', 409);
+    const track = JSON.parse(stored);
+    if (!trackUri(track.uri)) throw new Problem('Spotify cannot remove this track from Weather');
+    const date = track.ts || Date.now();
+    op = { singleTrack: true, key: 'track|' + id, by: track.by, first: date, last: date,
+      tracks: [track], tkeys: [keyOf(track)], isTest: false };
   } else {
     const state = await conversation(db, pid, settings, me);
     const msg = state.messages.find(m => m.key === input.key && !m.deleted);
@@ -63,12 +78,16 @@ export async function enqueue(db, settings, me, input) {
     throw new Problem('Test mode changed. Review this action again.', 409);
   }
   const now = Date.now();
-  const verb = input.type === 'add' ? 'Send' : 'Delete';
+  const verb = input.type === 'add' ? 'Send' : op.singleTrack ? 'Remove' : 'Delete';
   op.label = verb + ' “' + op.tracks.map(t => t.name).join(' · ').slice(0, 110) + '”';
   const due = now + settings.standDownSec * 1000;
-  const row = await query(db, `INSERT INTO queue (id,type,pid,due,json,status,test,created,updated)
-    VALUES (?,?,?,?,?,'pending',?,?,?) ON CONFLICT(id) DO NOTHING RETURNING *`, id, input.type, pid, due, JSON.stringify(op), +test, now, now).first();
-  return unpack(row || await query(db, 'SELECT * FROM queue WHERE id=?', id).first());
+  const learning = input.type === 'add' ? await rememberReading(db, input.reading, input.tracks) : [];
+  const [queued] = await db.batch([
+    query(db, `INSERT INTO queue (id,type,pid,due,json,status,test,created,updated)
+      VALUES (?,?,?,?,?,'pending',?,?,?) RETURNING *`, id, input.type, pid, due, JSON.stringify(op), +test, now, now),
+    ...learning,
+  ]);
+  return unpack(queued.results[0]);
 }
 
 async function finish(db, op, check, extras = []) {
@@ -93,7 +112,8 @@ async function finish(db, op, check, extras = []) {
 
 function archive(db, op, check) {
   const record = { key: op.key, by: op.by, first: op.first, last: op.last, tracks: op.tracks,
-    tkeys: op.tkeys, deletedAt: Date.now(), test: op.test, isTest: !!op.isTest, kept: op.kept || [], check };
+    tkeys: op.tkeys, deletedAt: Date.now(), test: op.test, isTest: !!op.isTest,
+    singleTrack: !!op.singleTrack, kept: op.kept || [], check };
   return query(db, 'INSERT OR REPLACE INTO archive (id,pid,json,test) VALUES (?,?,?,?)',
     op.id, op.pid, JSON.stringify(record), +op.test);
 }
@@ -178,6 +198,8 @@ async function verify(db, api, op, settings, me, assertLease) {
     if (op.removing.some(uri => present.has(uri))) check = 'Some targeted tracks are still on the playlist';
     else if (Object.entries(op.keptCounts).some(([uri, count]) => (present.get(uri) || 0) < count)) {
       check = 'A copy of a protected track is missing';
+    } else if (op.singleTrack && Object.keys(op.keptCounts).length) {
+      check = 'This track appears more than once. All copies were kept.';
     }
     if (check === 'checked' || op.removing.some(uri => !present.has(uri))) {
       extras = [archive(db, op, op.writeProblem || check)];

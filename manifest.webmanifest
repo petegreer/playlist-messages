@@ -1,6 +1,6 @@
 {
-  "name": "Mixtape Messages",
-  "short_name": "Mixtape",
+  "name": "Weather",
+  "short_name": "Weather",
   "description": "Send messages as song titles on a shared Spotify playlist.",
   "start_url": "./",
   "scope": "./",

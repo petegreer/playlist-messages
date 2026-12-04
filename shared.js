@@ -1,4 +1,8 @@
 export const DAY = 86_400_000;
+export const MAX_PHRASE_WORDS = 6;
+export const DROPPABLE = new Set(['a', 'an', 'the', 'is', 'am', 'are', 'was', 'so', 'just', 'very', 'really', 'that', 'of']);
+export const CHECK_INTERVALS = [1, 2, 3, 5, 10, 15, 30, 60];
+export const DEFAULT_CHECKS = { primaryCheckMin: 1, watchCheckMin: 2 };
 export const READ_SCOPES = 'playlist-read-private playlist-read-collaborative user-read-private';
 export const WRITE_SCOPES = READ_SCOPES + ' playlist-modify-private playlist-modify-public';
 export const canModify = scope => ['playlist-modify-private', 'playlist-modify-public'].every(s => (scope || '').split(' ').includes(s));
@@ -12,6 +16,7 @@ export const clean = name => norm(String(name || '')
   .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, ''));
 
 export const keyOf = t => t.key || t.uri + '|' + t.at;
+export const trackUri = uri => /^spotify:track:[A-Za-z0-9]{22}$/.test(uri || '');
 
 export function group(items) {
   const out = [];

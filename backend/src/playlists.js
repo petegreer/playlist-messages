@@ -3,6 +3,7 @@ import { log, outbox, Problem, query, rows } from './db.js';
 import { fallbackStatus, slim } from './spotify.js';
 
 export const playlistId = s => /^[A-Za-z0-9]{22}$/.test(s || '');
+export const nextCheckAt = (minutes, checkedAt = Date.now()) => Math.floor(checkedAt / 60_000) * 60_000 + minutes * 60_000;
 export function parsePlaylist(value) {
   const text = String(value || '').trim();
   if (playlistId(text)) return text;
@@ -114,17 +115,32 @@ export async function syncPlaylist(db, api, settings, me, assertLease) {
   return { ...before, ready: true };
 }
 
-export async function addWatch(db, api, value) {
+export async function addWatch(db, api, value, minutes) {
   const id = parsePlaylist(value);
   if (!id) throw new Problem('Enter a Spotify playlist link');
   const p = await metadata(api, id, true);
   await query(db, `INSERT OR IGNORE INTO watch (id,name,owner,snap,total,next_check)
-    VALUES (?,?,?,?,?,?)`, id, p.name, p.owner, p.snap, p.total, Date.now() + 120_000).run();
+    VALUES (?,?,?,?,?,?)`, id, p.name, p.owner, p.snap, p.total, nextCheckAt(minutes)).run();
 }
 
-export async function checkWatches(db, api) {
-  const due = await rows(db, 'SELECT * FROM watch WHERE next_check<=? ORDER BY next_check LIMIT 10', Date.now());
+export async function watchTracks(db, api, id, offset) {
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new Problem('Invalid playlist offset');
+  const watch = await query(db, 'SELECT total FROM watch WHERE id=?', id).first();
+  if (!watch) throw new Problem('This playlist is no longer watched', 404);
+  if (watch.total === null) throw new Problem('Spotify supplies this playlist through its player', 403);
+  const [data] = await itemsPage(api, id, offset, 'items');
+  if (!Array.isArray(data.items)) throw new Problem('Spotify did not return playlist items', 502);
+  const tracks = data.items.flatMap((entry, i) => {
+    const track = entry?.item || entry?.track;
+    return track?.uri ? [{ ...slim(track), pos: offset + i }] : [];
+  });
+  return { tracks, nextOffset: data.next && data.items.length ? offset + data.items.length : null };
+}
+
+export async function checkWatches(db, api, { minutes, checkAt, force }) {
+  const due = await rows(db, 'SELECT * FROM watch WHERE ? OR next_check<=? ORDER BY next_check LIMIT 10', +force, checkAt);
   for (const old of due) {
+    const next = nextCheckAt(old.check_min ?? minutes, checkAt);
     try {
       const p = await metadata(api, old.id, true);
       const diff = p.total == null || old.total == null ? null : p.total - old.total;
@@ -134,7 +150,7 @@ export async function checkWatches(db, api) {
       await db.batch([
         query(db, `UPDATE watch SET name=?,owner=?,snap=?,total=?,next_check=?,problem='',
           fresh=CASE WHEN ?<>'' THEN ? ELSE fresh END, changed_at=CASE WHEN ?<>'' THEN ? ELSE changed_at END WHERE id=?`,
-          p.name, p.owner, p.snap, p.total, now + 120_000, fresh, fresh, fresh, now, old.id),
+          p.name, p.owner, p.snap, p.total, next, fresh, fresh, fresh, now, old.id),
         ...(fresh ? [outbox(db, crypto.randomUUID(), {
           title: diff === null ? p.name + ' updated' : p.name + ': ' + fresh,
           body: p.owner, route: { watch: old.id }, tag: 'watch-' + old.id,
@@ -143,7 +159,7 @@ export async function checkWatches(db, api) {
     } catch (e) {
       if ([401, 429, 503].includes(e.status)) throw e;
       if (old.problem !== e.message) await log(db, 'Watch check for ' + old.name + ': ' + e.message, 'warn').run();
-      await query(db, 'UPDATE watch SET next_check=?,problem=? WHERE id=?', Date.now() + 120_000, e.message, old.id).run();
+      await query(db, 'UPDATE watch SET next_check=?,problem=? WHERE id=?', next, e.message, old.id).run();
     }
   }
 }
