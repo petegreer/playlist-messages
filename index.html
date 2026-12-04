@@ -111,6 +111,7 @@ textarea{min-height:96px;resize:vertical}
 .loading{text-align:center;color:var(--mute);padding:30px}
 </style>
 <section id="vInbox" class="hide" aria-live="polite"></section>
+<section id="vPlaylist" class="hide" aria-label="Shared playlist"></section>
 
 <!-- WRITE -->
 <style>
@@ -243,7 +244,7 @@ textarea{min-height:96px;resize:vertical}
 </main>
 
 <style>
-nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .tab{position:relative;min-height:62px;border:0;background:transparent;color:var(--mute);font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .tab[aria-current=true]{color:var(--accent)}
 .tab .badge{position:absolute;top:8px;left:calc(50% + 8px);background:var(--warn);color:#2a1a00;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;padding:0 5px;line-height:18px}
@@ -252,6 +253,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 </style>
 <nav id="nav" class="hide">
   <button class="tab" data-v="vInbox"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>Messages<span class="badge hide" id="badge"></span></button>
+  <button class="tab" data-v="vPlaylist"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h16M4 16h8m4-2 4 3-4 3z"/></svg>Playlist</button>
   <button class="tab" data-v="vWrite"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Write</button>
   <button class="tab" data-v="vSettings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
 </nav>
@@ -260,7 +262,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5.1';
+const APP_VERSION = 'v5.2';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const MAXLEN = 6;
@@ -385,17 +387,22 @@ async function migrateLocal() {
 }
 
 /* ---------- views ---------- */
+const viewTitles = { vLogin: 'Mixtape Messages', vInbox: 'Mixtape Messages', vPlaylist: 'Playlist', vWrite: 'Write', vSettings: 'Settings' };
+function updateHeader() {
+  $('#hTitle').firstChild.textContent = viewTitles[state.view];
+  $('#hSub').textContent = state.view === 'vLogin' ? 'Private setup' : state.view === 'vPlaylist' ? '' : (state.plName || 'Shared playlist');
+  $('#testBanner').classList.toggle('hide', !isTest() || ['vLogin', 'vPlaylist'].includes(state.view));
+}
 function show(v) {
-  for (const id of ['vLogin', 'vInbox', 'vWrite', 'vSettings']) $('#' + id).classList.toggle('hide', id !== v);
+  for (const id of Object.keys(viewTitles)) $('#' + id).classList.toggle('hide', id !== v);
   const signedIn = v !== 'vLogin';
   $('#nav').classList.toggle('hide', !signedIn);
   $('#refreshBtn').classList.toggle('hide', !signedIn);
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-current', String(t.dataset.v === v)));
   state.view = v;
-  $('#testBanner').classList.toggle('hide', !isTest() || v === 'vLogin');
-  $('#hTitle').firstChild.textContent = v === 'vWrite' ? 'Write' : v === 'vSettings' ? 'Settings' : 'Mixtape Messages';
-  $('#hSub').textContent = v === 'vLogin' ? 'Private setup' : (state.plName || 'Shared playlist');
+  updateHeader();
   if (v === 'vInbox') { renderInbox(true); markSeen(); }
+  if (v === 'vPlaylist') renderPlaylist();
   if (v === 'vWrite') renderSegs();
   window.scrollTo(0, 0);
   if (v === 'vSettings') renderSettings().catch(err => toast(err.message));
@@ -480,6 +487,43 @@ $('#vInbox').addEventListener('click', async ev => {
   finally { button.disabled = false; }
 });
 
+let playlistContent;
+function renderPlaylist() {
+  const el = $('#vPlaylist');
+  const { pid, plName, items } = state;
+  const signature = JSON.stringify([pid, plName, items]);
+  if (signature === playlistContent) return;
+  playlistContent = signature;
+  if (!pid) {
+    el.innerHTML = '<div class="empty"><p>Choose your shared playlist to see its tracks.</p><button class="btn ghost" id="choosePlaylist">Open Settings</button></div>';
+    $('#choosePlaylist').addEventListener('click', () => show('vSettings'));
+    return;
+  }
+
+  const cover = [...new Set(items.map(t => t.img).filter(Boolean))].slice(0, 4);
+  const title = plName || 'Shared playlist';
+  const rows = items.map((track, i) => {
+    const uri = /^spotify:(track|episode):([a-zA-Z0-9]{22})$/.exec(track.uri);
+    const link = uri && `https://open.spotify.com/${uri[1]}/${uri[2]}`;
+    const tag = link ? 'a' : 'div';
+    const details = [track.artist, track.album].filter(Boolean).join(' · ');
+    return `<li><${tag} class="playlist-row"${link ? ` href="${link}" target="_blank" rel="noopener"` : ''}>
+      <span class="playlist-position" aria-hidden="true">${i + 1}</span>
+      ${track.img ? `<img class="playlist-track-art" src="${esc(track.img)}" loading="lazy" alt="">` : '<span class="playlist-track-art" aria-hidden="true"></span>'}
+      <span class="playlist-track"><strong>${esc(track.name)}</strong>${track.explicit || details ? `<small>${track.explicit ? '<abbr title="Explicit" class="ex">E</abbr>' : ''}${esc(details)}</small>` : ''}</span>
+      <span class="playlist-duration">${fmtMs(track.ms)}</span>
+    </${tag}></li>`;
+  }).join('');
+  const count = `${items.length} ${items.length === 1 ? 'track' : 'tracks'}`;
+  el.innerHTML = `<div class="playlist-overview">
+    <div class="playlist-cover" data-covers="${cover.length}" aria-hidden="true">${cover.length ? cover.map(url => `<img src="${esc(url)}" alt="">`).join('') : '<span>♪</span>'}</div>
+    <div class="playlist-description"><h2>${esc(title)}</h2>${plName || items.length ? `<p>${count}</p>` : ''}
+      <a class="btn playlist-open" href="https://open.spotify.com/playlist/${encodeURIComponent(pid)}" target="_blank" rel="noopener">Open in Spotify</a>
+    </div>
+  </div>
+  ${rows ? `<ol class="playlist-tracks" aria-label="Tracks in playlist order">${rows}</ol>` : `<p class="empty">${plName ? 'This playlist is empty.' : 'Waiting for the first playlist check.'}</p>`}`;
+}
+
 const standDown = () => state.settings.standDownSec ?? 60;
 const fmtSecs = s => s >= 3600 ? Math.round(s / 3600) + ' h' :
   s >= 60 ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : Math.max(0, Math.ceil(s)) + ' s';
@@ -535,8 +579,9 @@ async function refresh() {
   Object.assign(state, data, { pid: data.settings.pid || '' });
   renderPending();
   if (state.view === 'vInbox') { renderInbox(); markSeen(); }
+  if (state.view === 'vPlaylist') renderPlaylist();
   updateBadge();
-  $('#hSub').textContent = state.plName || 'Shared playlist';
+  if (state.view) updateHeader();
 }
 
 /* ---------- song finding ---------- */
@@ -841,7 +886,11 @@ function readCheck() {
 }
 function saveDraft() { LS.set('draftSegsV5', state.segs); LS.set('draftText', $('#msg').value); }
 const KIND_LABEL = { exact: '', swap: 'short form', reword: 'reworded', dropped: 'left out', extra: 'title has extra words', missing: 'no song yet', changed: 'changes the message' };
-const fmtMs = ms => ms ? Math.floor(ms / 60000) + ':' + String(Math.round(ms / 1000) % 60).padStart(2, '0') : '';
+function fmtMs(ms) {
+  if (!ms) return '';
+  const seconds = Math.round(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
 function renderPreview() {
   const picked = state.segs.filter(s => s.opts.length && s.kind !== 'dropped').map(s => s.opts[s.i]);
   const before = state.items.slice(-3);
@@ -991,7 +1040,7 @@ async function saveSettings(data) {
   await renderSettings();
 }
 function updateMode() {
-  $('#testBanner').classList.toggle('hide', !isTest() || state.view === 'vLogin');
+  updateHeader();
   $('#testInfo').textContent = isTest() ? 'Queued actions use a test copy. Spotify writes are blocked.' : 'Queued sends and deletes change the shared Spotify playlist.';
   $('#testBtn').textContent = isTest() ? 'Go live' : 'Turn on test mode';
   renderSegs();
