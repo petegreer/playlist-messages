@@ -192,6 +192,7 @@ try {
   watchCover += '-updated';
   const watchPage = await call('/watch/' + watchId + '/tracks');
   assert.equal(watchPage.tracks[0].name, 'First watch track');
+  assert.equal(watchPage.tracks[0].ts, start);
   assert.equal((await call('/watch/' + watchId + '/tracks?offset=' + watchPage.nextOffset)).tracks[0].name, 'Next watch track');
   await call('/watch/' + 'N'.repeat(22) + '/tracks', 'GET', null, 404);
 
