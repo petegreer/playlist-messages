@@ -78,6 +78,6 @@ Complete the tests on the installed PWA. In Settings → Activity, confirm a rec
 | 24-hour rule | Select a playlist with tracks already over 24 hours old. Add a new track and check again after it reaches 24 hours of age. | The old tracks appear as ordinary playlist songs. The new message stays a message after 24 hours. |
 | Watch | Add a public playlist that a collaborator can update, wait for its baseline check, swipe away the app, and have them add a song. | A push reports the increase or an update when Spotify omits a total. Tapping it opens that playlist. |
 | Spotify expiry | Use an isolated D1 deployment with a dedicated test session and push subscription. Set the stored token expiry in the past and replace that test session’s refresh token with an invalid value in the D1 console. Wait for a scheduled check. | A single Sign in again push opens Settings. Reconnect Spotify and check that a later scheduled run succeeds. |
-| Secrets and version | Review Git and Worker logs. Check Settings → App version and inspect the Cache Storage name. | No secrets or app key in Git or logs. Version is v5.1 and the shell cache is mixtape-v5.1. |
+| Secrets and version | Review Git and Worker logs. Check Settings → App version and inspect the Cache Storage name. | No secrets or app key in Git or logs. Version is v5.2 and the shell cache is mixtape-v5.2. |
 
 Only use live mode after you approve the playlist changes. Turn test mode back on when the live tests are finished.
