@@ -267,7 +267,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5.6';
+const APP_VERSION = 'v5.7';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -516,12 +516,12 @@ function trackArtwork(url) {
     : '<span class="playlist-track-art" aria-hidden="true">♪</span>';
 }
 
-function playlistRows(items, { canRemove = false } = {}) {
+function playlistRows(items, { canRemove = false, renumber = false } = {}) {
   return items.map((track, i) => {
     const details = [track.artist, track.album].filter(Boolean).join(' · ');
     const removable = canRemove && trackUri(track.uri) && Number.isSafeInteger(track.pos);
     return `<li${removable ? ' class="can-remove"' : ''}><div class="playlist-row">
-      <span class="playlist-position" aria-hidden="true">${Number.isSafeInteger(track.pos) ? track.pos + 1 : i + 1}</span>
+      <span class="playlist-position" aria-hidden="true">${!renumber && Number.isSafeInteger(track.pos) ? track.pos + 1 : i + 1}</span>
       ${trackArtwork(track.img)}
       <span class="playlist-track"><strong>${esc(track.name)}</strong>${track.explicit || details ? `<small>${track.explicit ? '<abbr title="Explicit" class="ex">E</abbr>' : ''}${esc(details)}</small>` : ''}</span>
       <span class="playlist-duration">${fmtMs(track.ms)}</span>
@@ -530,38 +530,74 @@ function playlistRows(items, { canRemove = false } = {}) {
   }).join('');
 }
 
-async function loadWatchTracks(panel, watchId, list, button, offset = 0) {
-  panel.querySelector('.playlist-note')?.remove();
-  button.disabled = true;
-  button.textContent = 'Loading…';
-  try {
-    const page = await api('/watch/' + watchId + '/tracks?offset=' + offset);
-    if (!panel.isConnected) return;
-    list.insertAdjacentHTML('beforeend', playlistRows(page.tracks));
-    if (list.children.length) list.tabIndex = 0;
-    if (page.nextOffset === null) {
-      button.remove();
-      if (!list.children.length) panel.append('This playlist is empty.');
-    } else {
-      button.textContent = 'Show more tracks';
-      button.onclick = () => loadWatchTracks(panel, watchId, list, button, page.nextOffset);
-    }
-  } catch (e) {
-    if (!panel.isConnected) return;
-    if ([400, 403, 404].includes(e.status)) {
-      button.remove();
-      panel.append('Spotify didn’t share the tracks for this playlist.');
-    } else {
-      const note = document.createElement('p');
-      note.className = 'playlist-note';
-      note.textContent = e.status === 429 ? e.message : 'Couldn’t load the tracks.';
-      button.before(note);
-      button.textContent = 'Retry loading tracks';
-      button.onclick = () => loadWatchTracks(panel, watchId, list, button, offset);
-    }
-  } finally {
-    button.disabled = false;
+function displayPlaylistTracks(list, items, order, canRemove = false) {
+  let tracks = items;
+  if (order === 'reverse') tracks = [...items].reverse();
+  if (order === 'recent') {
+    tracks = [...items].sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0) || a.pos - b.pos);
   }
+  list.innerHTML = playlistRows(tracks, { canRemove, renumber: order !== 'custom' });
+  if (tracks.length) list.tabIndex = 0;
+}
+
+function mountWatchTracks(row, panel, watchId, list, order) {
+  const note = document.createElement('p');
+  note.className = 'playlist-note';
+  note.setAttribute('role', 'status');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn ghost small';
+  panel.append(note, button);
+
+  const tracks = [];
+  let nextOffset = 0, loading = false, problem = '', unavailable = false;
+
+  function render() {
+    const partial = order.value !== 'custom' && nextOffset !== null;
+    list.hidden = partial || !tracks.length;
+    if (!list.hidden) displayPlaylistTracks(list, tracks, order.value);
+    order.parentElement.hidden = unavailable || (nextOffset === null && !tracks.length);
+    note.textContent = problem || (loading ? (partial ? 'Loading the full playlist to sort…' : 'Loading tracks…') :
+      nextOffset === null && !tracks.length ? 'This playlist is empty.' : '');
+    note.hidden = !note.textContent;
+    button.hidden = unavailable || loading || nextOffset === null;
+    button.textContent = problem ? 'Retry loading tracks' : partial ? 'Load tracks to sort' : 'Show more tracks';
+  }
+
+  async function load() {
+    if (loading || unavailable || nextOffset === null || !panel.isConnected) return;
+    loading = true;
+    problem = '';
+    render();
+    try {
+      do {
+        const page = await api('/watch/' + watchId + '/tracks?offset=' + nextOffset);
+        if (!panel.isConnected) return;
+        tracks.push(...page.tracks);
+        nextOffset = page.nextOffset;
+        if (nextOffset === null || order.value === 'custom') break;
+        await new Promise(resolve => setTimeout(resolve, 400));
+      } while (panel.isConnected && row.open && state.view === 'vPlaylists' && order.value !== 'custom');
+    } catch (e) {
+      unavailable = [400, 403, 404].includes(e.status);
+      problem = unavailable ? 'Spotify didn’t share the tracks for this playlist.' :
+        e.status === 429 ? e.message : 'Couldn’t load the tracks.';
+    } finally {
+      loading = false;
+      if (panel.isConnected) render();
+    }
+  }
+
+  button.addEventListener('click', load);
+  order.addEventListener('change', () => {
+    list.scrollTop = 0;
+    if (order.value !== 'custom' && nextOffset !== null && !loading) {
+      load();
+    } else {
+      render();
+    }
+  });
+  load();
 }
 
 function playlistTile(id) {
@@ -590,24 +626,37 @@ function renderPlaylistPanel(row, playlist) {
   panel.className = 'playlist-panel';
   panel.dataset.signature = signature;
   row.append(panel);
+  const sortLabel = document.createElement('label');
+  sortLabel.className = 'playlist-sort';
+  sortLabel.innerHTML = `<span>Order</span><select aria-label="${esc(playlist.name)} track order">
+    <option value="custom">Custom order</option>
+    <option value="reverse">Custom order (reversed)</option>
+    <option value="recent">Recently added</option>
+  </select>`;
+  const order = sortLabel.querySelector('select');
+  const preference = 'playlistOrder:' + playlist.id;
+  order.value = LS.get(preference, 'custom');
+  if (!order.value) order.value = 'custom';
+  order.addEventListener('change', () => LS.set(preference, order.value));
+
   const list = document.createElement('ol');
   list.className = 'playlist-tracks';
-  list.setAttribute('aria-label', playlist.name + ' tracks in playlist order');
-  panel.append(list);
+  list.setAttribute('aria-label', playlist.name + ' tracks');
+  panel.append(sortLabel, list);
   if (items) {
-    list.innerHTML = playlistRows(items, { canRemove: true });
     if (items.length) {
-      list.tabIndex = 0;
+      displayPlaylistTracks(list, items, order.value, true);
       list.scrollTop = scrollTop;
+      order.addEventListener('change', () => {
+        displayPlaylistTracks(list, items, order.value, true);
+        list.scrollTop = 0;
+      });
     } else {
+      sortLabel.hidden = true;
       panel.append(state.plName ? 'This playlist is empty.' : 'Waiting for the first playlist check.');
     }
   } else {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'btn ghost small';
-    panel.append(button);
-    loadWatchTracks(panel, playlist.id, list, button);
+    mountWatchTracks(row, panel, playlist.id, list, order);
   }
 }
 

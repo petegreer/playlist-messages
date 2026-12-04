@@ -1,4 +1,4 @@
-const C = 'mixtape-v5.6';
+const C = 'mixtape-v5.7';
 const SHELL = ['./', './index.html', './material.css', './shared.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './weather-badge.png'];
 const shellUrls = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));
 

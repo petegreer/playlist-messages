@@ -140,7 +140,7 @@ export async function watchTracks(db, api, id, offset) {
   if (!Array.isArray(data.items)) throw new Problem('Spotify did not return playlist items', 502);
   const tracks = data.items.flatMap((entry, i) => {
     const track = entry?.item || entry?.track;
-    return track?.uri ? [{ ...slim(track), pos: offset + i }] : [];
+    return track?.uri ? [{ ...slim(track), pos: offset + i, ts: Date.parse(entry.added_at) || 0 }] : [];
   });
   return { tracks, nextOffset: data.next && data.items.length ? offset + data.items.length : null };
 }
