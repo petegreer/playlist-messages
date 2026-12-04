@@ -11,12 +11,13 @@ export function parsePlaylist(value) {
 }
 
 async function metadata(api, pid, watch = false) {
-  const fields = watch ? 'snapshot_id,name,owner(display_name,id),tracks(total),items(total)' : 'snapshot_id,name';
+  const fields = 'snapshot_id,name,owner(display_name,id),images(url)' + (watch ? ',tracks(total),items(total)' : '');
   const data = await api(`/playlists/${pid}?fields=${fields}`);
   if (!data.snapshot_id) throw new Problem('Spotify did not return the playlist snapshot', 502);
   return {
     snap: data.snapshot_id, name: data.name || 'Playlist',
     owner: data.owner?.display_name || data.owner?.id || '',
+    coverUrl: data.images?.find(image => typeof image?.url === 'string' && image.url.startsWith('https://'))?.url || '',
     total: data.items?.total ?? data.tracks?.total ?? null,
   };
 }
@@ -54,10 +55,17 @@ export async function syncPlaylist(db, api, settings, me, assertLease) {
   const pid = settings.pid;
   const before = await metadata(api, pid);
   const [existing, progress] = (await db.batch([
-    query(db, 'SELECT snap FROM playlists WHERE pid=?', pid),
+    query(db, 'SELECT snap,name,owner,cover_url FROM playlists WHERE pid=?', pid),
     query(db, 'SELECT * FROM scans WHERE pid=?', pid),
   ])).map(r => r.results[0]);
-  if (existing?.snap === before.snap) return { ...before, ready: true };
+  if (existing?.snap === before.snap) {
+    if (existing.name !== before.name || existing.owner !== before.owner || existing.cover_url !== before.coverUrl) {
+      await assertLease();
+      await query(db, 'UPDATE playlists SET name=?,owner=?,cover_url=? WHERE pid=? AND snap=?',
+        before.name, before.owner, before.coverUrl, pid, before.snap).run();
+    }
+    return { ...before, ready: true };
+  }
 
   const continuing = progress?.snap === before.snap;
   let offset = continuing ? progress.offset : 0;
@@ -105,9 +113,10 @@ export async function syncPlaylist(db, api, settings, me, assertLease) {
     query(db, `INSERT INTO items (pid,pos,key,json) SELECT pid,pos,key,json_remove(json,'$.recent') FROM scan_items WHERE pid=?
       ON CONFLICT(pid,pos) DO UPDATE SET key=excluded.key,json=excluded.json WHERE items.json<>excluded.json`, pid),
     query(db, 'DELETE FROM items WHERE pid=? AND pos>=?', pid, offset),
-    query(db, `INSERT INTO playlists (pid,name,snap,seen)
-      VALUES (?,?,?,(SELECT coalesce(max(json->>'ts'),0) FROM scan_items WHERE pid=?))
-      ON CONFLICT(pid) DO UPDATE SET name=excluded.name,snap=excluded.snap`, pid, before.name, before.snap, pid),
+    query(db, `INSERT INTO playlists (pid,name,snap,owner,cover_url,seen)
+      VALUES (?,?,?,?,?,(SELECT coalesce(max(json->>'ts'),0) FROM scan_items WHERE pid=?))
+      ON CONFLICT(pid) DO UPDATE SET name=excluded.name,snap=excluded.snap,owner=excluded.owner,cover_url=excluded.cover_url`,
+      pid, before.name, before.snap, before.owner, before.coverUrl, pid),
     query(db, 'DELETE FROM scan_items WHERE pid=?', pid),
     query(db, 'DELETE FROM scans WHERE pid=?', pid),
     ...notifications,
@@ -119,15 +128,14 @@ export async function addWatch(db, api, value, minutes) {
   const id = parsePlaylist(value);
   if (!id) throw new Problem('Enter a Spotify playlist link');
   const p = await metadata(api, id, true);
-  await query(db, `INSERT OR IGNORE INTO watch (id,name,owner,snap,total,next_check)
-    VALUES (?,?,?,?,?,?)`, id, p.name, p.owner, p.snap, p.total, nextCheckAt(minutes)).run();
+  await query(db, `INSERT OR IGNORE INTO watch (id,name,owner,snap,total,next_check,cover_url)
+    VALUES (?,?,?,?,?,?,?)`, id, p.name, p.owner, p.snap, p.total, nextCheckAt(minutes), p.coverUrl).run();
 }
 
 export async function watchTracks(db, api, id, offset) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Problem('Invalid playlist offset');
-  const watch = await query(db, 'SELECT total FROM watch WHERE id=?', id).first();
+  const watch = await query(db, 'SELECT id FROM watch WHERE id=?', id).first();
   if (!watch) throw new Problem('This playlist is no longer watched', 404);
-  if (watch.total === null) throw new Problem('Spotify supplies this playlist through its player', 403);
   const [data] = await itemsPage(api, id, offset, 'items');
   if (!Array.isArray(data.items)) throw new Problem('Spotify did not return playlist items', 502);
   const tracks = data.items.flatMap((entry, i) => {
@@ -148,9 +156,9 @@ export async function checkWatches(db, api, { minutes, checkAt, force }) {
         ? (diff === null ? 'Updated' : `${diff} new song${diff === 1 ? '' : 's'}`) : '';
       const now = Date.now();
       await db.batch([
-        query(db, `UPDATE watch SET name=?,owner=?,snap=?,total=?,next_check=?,problem='',
+        query(db, `UPDATE watch SET name=?,owner=?,snap=?,total=?,next_check=?,cover_url=?,problem='',
           fresh=CASE WHEN ?<>'' THEN ? ELSE fresh END, changed_at=CASE WHEN ?<>'' THEN ? ELSE changed_at END WHERE id=?`,
-          p.name, p.owner, p.snap, p.total, next, fresh, fresh, fresh, now, old.id),
+          p.name, p.owner, p.snap, p.total, next, p.coverUrl, fresh, fresh, fresh, now, old.id),
         ...(fresh ? [outbox(db, crypto.randomUUID(), {
           title: diff === null ? p.name + ' updated' : p.name + ': ' + fresh,
           body: p.owner, route: { watch: old.id }, tag: 'watch-' + old.id,

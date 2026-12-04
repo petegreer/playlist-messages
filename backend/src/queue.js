@@ -16,18 +16,29 @@ export async function conversation(db, pid, settings, me) {
       WHERE i.pid=? AND i.key<>'' ORDER BY i.pos`, pid),
     query(db, 'SELECT json FROM archive WHERE pid=?', pid),
     query(db, 'SELECT id,at,json FROM test_sent WHERE pid=?', pid),
-    query(db, 'SELECT name,seen FROM playlists WHERE pid=?', pid),
+    query(db, 'SELECT name,seen,owner,cover_url FROM playlists WHERE pid=?', pid),
   ]);
   const playlist = result[3].results[0];
   const archive = result[1].results.map(x => ({ ...JSON.parse(x.json), deleted: true }));
   const items = result[0].results.map(row => ({ ...JSON.parse(row.json), kind: row.kind, check: row.check_result }));
-  const hidden = new Set(archive.filter(a => !a.test || settings.testMode !== false)
-    .filter(a => !a.isTest && !a.singleTrack).flatMap(a => a.tkeys || a.tracks.map(keyOf)));
+  const testMode = settings.testMode !== false;
+  const hidden = new Set(), simulatedMessages = new Set();
+  for (const entry of archive) {
+    if (entry.isTest || entry.singleTrack || (entry.test && !testMode)) continue;
+    for (const key of entry.tkeys || entry.tracks.map(keyOf)) {
+      hidden.add(key);
+      if (entry.test) simulatedMessages.add(key);
+    }
+  }
   const copies = new Map();
   for (const t of items) copies.set(keyOf(t), (copies.get(keyOf(t)) || 0) + 1);
-  const simulatedTracks = settings.testMode === false ? [] : archive.filter(a => a.test && a.singleTrack).flatMap(a => a.tracks);
+  const simulatedTracks = testMode ? archive.filter(a => a.test && a.singleTrack).flatMap(a => a.tracks) : [];
   const hiddenCopies = new Set(simulatedTracks.map(t => copies.get(keyOf(t)) > 1 ? keyOf(t) + '|' + t.pos : keyOf(t)));
-  const visible = t => !hidden.has(keyOf(t)) && !hiddenCopies.has(keyOf(t)) && !hiddenCopies.has(keyOf(t) + '|' + t.pos);
+  for (const track of items) {
+    const key = keyOf(track);
+    if (simulatedMessages.has(key) || hiddenCopies.has(key) || hiddenCopies.has(key + '|' + track.pos)) track.hiddenInTest = true;
+  }
+  const visible = t => !t.hiddenInTest && !hidden.has(keyOf(t));
   const tests = result[2].results.map(x => ({ ...JSON.parse(x.json), by: me?.id, first: x.at, last: x.at, key: x.id, test: true }));
   const messages = group(items.filter(t => t.kind === 'msg' && visible(t)));
   const songs = items.filter(t => t.kind !== 'msg' && visible(t));
@@ -36,7 +47,7 @@ export async function conversation(db, pid, settings, me) {
     m.check = checks.find(c => c !== 'checked') || checks[0];
   }
   return { items, messages: messages.concat(tests, archive).sort((a,b) => a.first - b.first), songs,
-    plName: playlist?.name || '', seen: playlist?.seen || 0 };
+    plName: playlist?.name || '', plOwner: playlist?.owner || '', plCover: playlist?.cover_url || '', seen: playlist?.seen || 0 };
 }
 
 export async function enqueue(db, settings, me, input) {

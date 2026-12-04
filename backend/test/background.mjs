@@ -14,6 +14,7 @@ const track = (ch, name, time, by = owner) => ({ added_at: new Date(time).toISOS
   item: { uri: uri(ch), id: ch.repeat(22), name, artists: [{ name: 'Example Artist' }] } });
 const start = Date.now();
 let playlist = [track('A', 'Protected song', start - 25 * 3600_000)];
+let primaryCover = 'https://i.scdn.co/image/primary', watchCover = 'https://i.scdn.co/image/watch';
 let snapshot = 1, watchVersion = 1, watchTotal = 10, mutations = [], fcm = [], requests = [];
 let refreshFailure = false, brokenWrite = false, badVerify = false, expiredSub = false;
 const vapid = crypto.createECDH('prime256v1');
@@ -74,8 +75,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       const offset = Number(url.searchParams.get('offset'));
       return json({ next: offset === 0 ? 'more' : null, items: [track('W', offset === 0 ? 'First watch track' : 'Next watch track', start)] });
     }
-    if (url.pathname === '/v1/playlists/' + watchId) return json({ name: 'Road Trip', snapshot_id: String(watchVersion), items: { total: watchTotal } });
-    if (url.pathname === '/v1/playlists/' + pid) return json({ name: 'Mixtape', snapshot_id: String(snapshot) });
+    if (url.pathname === '/v1/playlists/' + watchId) return json({ name: 'Road Trip', snapshot_id: String(watchVersion), items: { total: watchTotal }, images: [{ url: watchCover }] });
+    if (url.pathname === '/v1/playlists/' + pid) return json({ name: 'Mixtape', snapshot_id: String(snapshot), owner: { display_name: 'Playlist owner' }, images: [{ url: primaryCover }] });
     if (url.pathname === '/v1/playlists/' + pid + '/items') {
       if (req.method === 'GET') {
         const offset = Number(url.searchParams.get('offset'));
@@ -157,6 +158,9 @@ try {
   assert.equal(state.messages.length,1);
   assert.equal(state.messages[0].tracks[0].name,'Yesterday’s message');
   assert(state.lastCron.at);
+  assert.equal(state.plOwner, 'Playlist owner');
+  assert.equal(state.plCover, primaryCover);
+  primaryCover += '-updated';
   playlist.push(track('A','Protected song',start-5000,friend),track('D','Sunshine',start-3000,friend));
   snapshot++;
   await tick();
@@ -183,6 +187,9 @@ try {
   await db.prepare('UPDATE watch SET next_check=0').run();
   await tick();
   assert.equal(fcm.at(-1).title,'Road Trip: 2 new songs');
+  assert.equal((await call('/state')).watch[0].coverUrl, watchCover);
+  assert.equal((await call('/state')).plCover, primaryCover);
+  watchCover += '-updated';
   const watchPage = await call('/watch/' + watchId + '/tracks');
   assert.equal(watchPage.tracks[0].name, 'First watch track');
   assert.equal((await call('/watch/' + watchId + '/tracks?offset=' + watchPage.nextOffset)).tracks[0].name, 'Next watch track');
@@ -200,6 +207,7 @@ try {
   await tick();
   assert.equal(playlistCalls(pid), initialPrimary);
   assert.equal(playlistCalls(watchId), initialWatch + 1);
+  assert.equal((await call('/state')).watch[0].coverUrl, watchCover);
   await tick();
   await tick();
   assert.equal(playlistCalls(pid), initialPrimary + 1);
@@ -262,7 +270,7 @@ try {
   await tick();
   assert.equal(mutations.length,0);
   assert.equal((await call('/state')).songs.some(t=>t.key===ordinary.key),false);
-  assert((await call('/state')).items.some(t=>t.key===ordinary.key));
+  assert((await call('/state')).items.find(t=>t.key===ordinary.key).hiddenInTest);
   await call('/test','DELETE');
   assert((await call('/state')).songs.some(t=>t.key===ordinary.key));
   await call('/settings','POST',{testMode:false},400);
@@ -281,6 +289,7 @@ try {
   const archive = (await call('/state')).messages.find(m=>m.deleted);
   assert.equal(archive.check,'checked');
   assert.deepEqual(archive.kept,['Protected song']);
+  assert.equal((await call('/state')).items.filter(t=>t.name==='Protected song' && !t.hiddenInTest).length,2);
   const toRemove = (await call('/state')).items.find(t=>t.name==='Yesterday’s message');
   const liveRemoval = await removeTrack(toRemove,false);
   await db.prepare('UPDATE queue SET due=0 WHERE id=?').bind(liveRemoval.id).run();
