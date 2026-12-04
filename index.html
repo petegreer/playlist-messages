@@ -48,6 +48,7 @@ textarea{min-height:96px;resize:vertical}
   <h1 id="hTitle">Weather<small id="hSub">Messages written in songs</small></h1>
   <span class="sp"></span>
   <button class="iconbtn hide" id="refreshBtn" aria-label="Check for new songs"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+  <button class="iconbtn hide" id="settingsBtn" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3h4l.6 2.3 1.9 1.1 2.3-.6 2 3.5-1.7 1.7v2l1.7 1.7-2 3.5-2.3-.6-1.9 1.1L14 21h-4l-.6-2.3-1.9-1.1-2.3.6-2-3.5L4.9 13v-2L3.2 9.3l2-3.5 2.3.6 1.9-1.1z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
 </header>
 
 <main>
@@ -93,13 +94,6 @@ textarea{min-height:96px;resize:vertical}
 .mact{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .me .mact .chip{background:#ffffff40;border-color:#00000030;color:#2a0f06}
 .note{font-size:13px;margin:8px 0 0}
-.older,.watch{margin:10px 2px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
-.older summary{cursor:pointer;color:var(--mute);font-size:14px}
-.older .tracks small{margin-left:auto;color:var(--mute);white-space:nowrap}
-.watch{display:grid;gap:4px;padding:6px 8px}
-.wrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:8px;border-radius:10px;text-decoration:none;color:var(--ink)}
-.wrow span{grid-row:2;font-size:13px;color:var(--mute)}.wrow em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-size:13px;color:var(--mute)}
-.wrow.fresh{background:var(--panel2)}.wrow.fresh em{color:var(--warn);font-weight:700}
 .list{list-style:none;margin:8px 0 0;padding:0}.list li{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.list li span{flex:1}
 #testBanner{background:var(--warn);color:#2a1a00;font-size:14px;font-weight:500;text-align:center;padding:8px 14px;margin:8px 16px 0;border-radius:12px}
 .bub.new::after{content:"new";position:absolute;top:-10px;right:12px;background:var(--warn);color:#2a1a00;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px}
@@ -110,11 +104,6 @@ textarea{min-height:96px;resize:vertical}
 .empty{text-align:center;color:var(--mute);padding:40px 20px}
 .loading{text-align:center;color:var(--mute);padding:30px}
 </style>
-<section id="vInbox" class="hide">
-  <div id="inboxWatch" class="watch hide"></div>
-  <div id="inboxMessages" aria-live="polite"></div>
-</section>
-
 <!-- WRITE -->
 <style>
 #vWrite .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
@@ -154,29 +143,38 @@ textarea{min-height:96px;resize:vertical}
 #reads{font:700 26px/1.15 Roboto,system-ui,sans-serif;margin:6px 0 0}
 #reads span+span::before{content:" · ";opacity:.4}
 </style>
-<section id="vWrite" class="hide">
-  <div class="card">
-    <h2>Write a message</h2>
-    <label for="msg">Message</label>
-    <textarea id="msg" placeholder="can't wait to see you tonight"></textarea>
-    <div class="row">
-      <button class="btn" id="findBtn">Find songs</button>
-      <button class="btn ghost small" id="clearBtn">Clear</button>
+<section id="vInbox" class="hide">
+  <div class="message-actions"><button class="btn" id="composeBtn" type="button" aria-expanded="false" aria-controls="vWrite">New message</button></div>
+  <div id="vWrite" class="hide">
+    <div class="card">
+      <h2>Write a message</h2>
+      <label for="msg">Message</label>
+      <textarea id="msg" placeholder="can't wait to see you tonight"></textarea>
+      <div class="row">
+        <button class="btn" id="findBtn">Find songs</button>
+        <button class="btn ghost small" id="clearBtn">Clear</button>
+      </div>
+      <div id="progress" aria-live="polite"></div>
     </div>
-    <div id="progress" aria-live="polite"></div>
-  </div>
-  <div class="card hide" id="resultCard">
-    <h2>It will read</h2>
-    <p id="reads"></p>
-    <div id="check" class="check"></div>
-    <ul id="segs"></ul>
-    <h2 style="margin-top:18px">Preview on the playlist</h2>
-    <div id="preview" class="plist"></div>
-    <div class="row">
-      <button class="btn" id="sendBtn">Add to playlist</button>
+    <div class="card hide" id="resultCard">
+      <h2>It will read</h2>
+      <p id="reads"></p>
+      <div id="check" class="check"></div>
+      <ul id="segs"></ul>
+      <h2 style="margin-top:18px">Preview on the playlist</h2>
+      <div id="preview" class="plist"></div>
+      <div class="row">
+        <button class="btn" id="sendBtn">Add to playlist</button>
+      </div>
+      <p class="muted" id="sendNote" style="font-size:14px;margin:8px 0 0"></p>
     </div>
-    <p class="muted" id="sendNote" style="font-size:14px;margin:8px 0 0"></p>
   </div>
+  <div id="inboxMessages" aria-live="polite"></div>
+</section>
+
+<section id="vPlaylists" class="hide">
+  <div id="playlistTiles"></div>
+  <p id="emptyPlaylists" class="empty hide">Choose a shared playlist or add a watch in Settings.</p>
 </section>
 
 <!-- SETTINGS -->
@@ -253,7 +251,7 @@ textarea{min-height:96px;resize:vertical}
 </main>
 
 <style>
-nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(2,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .tab{position:relative;min-height:62px;border:0;background:transparent;color:var(--mute);font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .tab[aria-current=true]{color:var(--accent)}
 .tab .badge{position:absolute;top:8px;left:calc(50% + 8px);background:var(--warn);color:#2a1a00;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;padding:0 5px;line-height:18px}
@@ -262,15 +260,14 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 </style>
 <nav id="nav" class="hide">
   <button class="tab" data-v="vInbox"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>Messages<span class="badge hide" id="badge"></span></button>
-  <button class="tab" data-v="vWrite"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Write</button>
-  <button class="tab" data-v="vSettings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
+  <button class="tab" data-v="vPlaylists"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h16M4 10h16M4 15h10M17 14v5a2 2 0 1 1-2-2m2-3 4-1"/></svg>Playlists<span class="badge hide" id="watchBadge"></span></button>
 </nav>
 <div id="toast" role="status"></div>
 
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5.3';
+const APP_VERSION = 'v5.4';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -288,7 +285,7 @@ const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(
 const rand = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
 
 const state = {
-  settings: {}, me: null, pid: '', items: [], messages: [], songs: [], watch: [], learn: {}, queue: [],
+  settings: {}, me: null, pid: '', items: [], messages: [], watch: [], learn: {}, queue: [],
   seen: 0, playlists: [], phraseSplits: {}, segs: LS.get('draftSegsV5', []),
 };
 let link = LS.get('workerConnection', null);
@@ -394,10 +391,10 @@ async function migrateLocal() {
 }
 
 /* ---------- views ---------- */
-const viewTitles = { vLogin: 'Weather', vInbox: 'Weather', vWrite: 'Write', vSettings: 'Settings' };
+const viewTitles = { vLogin: 'Weather', vInbox: 'Messages', vPlaylists: 'Playlists', vSettings: 'Settings' };
 function updateHeader() {
   $('#hTitle').firstChild.textContent = viewTitles[state.view];
-  $('#hSub').textContent = state.view === 'vLogin' ? 'Private setup' : (state.plName || 'Shared playlist');
+  $('#hSub').textContent = state.view === 'vLogin' ? 'Private setup' : '';
   $('#testBanner').classList.toggle('hide', !isTest() || state.view === 'vLogin');
 }
 function show(v) {
@@ -405,15 +402,33 @@ function show(v) {
   const signedIn = v !== 'vLogin';
   $('#nav').classList.toggle('hide', !signedIn);
   $('#refreshBtn').classList.toggle('hide', !signedIn);
+  $('#settingsBtn').classList.toggle('hide', !signedIn || v === 'vSettings');
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-current', String(t.dataset.v === v)));
   state.view = v;
   updateHeader();
   if (v === 'vInbox') { renderInbox(true); markSeen(); }
-  if (v === 'vWrite') renderSegs();
+  if (v === 'vPlaylists') renderPlaylistTiles();
+  $('#pending').classList.toggle('hide', v !== 'vInbox' || !$('#pending').children.length);
+  updateBadge();
   window.scrollTo(0, 0);
   if (v === 'vSettings') renderSettings().catch(err => toast(err.message));
 }
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => show(t.dataset.v)));
+
+$('#settingsBtn').addEventListener('click', () => show('vSettings'));
+function setComposer(open) {
+  $('#vWrite').classList.toggle('hide', !open);
+  $('#composeBtn').setAttribute('aria-expanded', String(open));
+  $('#composeBtn').textContent = open ? 'Close composer' : 'New message';
+}
+$('#composeBtn').addEventListener('click', () => {
+  const open = $('#vWrite').classList.contains('hide');
+  setComposer(open);
+  if (open) {
+    renderSegs();
+    $('#msg').focus();
+  }
+});
 
 function newCount() {
   return state.messages.filter(m => !m.deleted && !m.test && m.by !== state.me?.id && m.last > state.seen).length;
@@ -434,6 +449,9 @@ function updateBadge() {
   const n = newCount(), badge = $('#badge');
   badge.textContent = n;
   badge.classList.toggle('hide', !n || state.view === 'vInbox');
+  const fresh = state.watch.filter(w => w.fresh).length;
+  $('#watchBadge').textContent = fresh;
+  $('#watchBadge').classList.toggle('hide', !fresh);
   (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {});
 }
 function nameOf(id) { return id === state.me?.id ? 'You' : (state.settings.friendName || 'Friend'); }
@@ -443,23 +461,17 @@ const fmtAgo = ms => { const m = Math.round((Date.now() - ms) / 60000); return m
 
 let inboxContent;
 function renderInbox(force = false) {
-  renderWatchedPlaylists();
   const el = $('#inboxMessages');
   const me = state.me?.id;
-  const msgs = state.messages, songItems = state.songs;
-  const signature = JSON.stringify([state.pid, msgs, songItems]);
+  const msgs = state.messages;
+  const signature = JSON.stringify([state.pid, me, state.seen, msgs]);
   if (!force && signature === inboxContent) return;
   inboxContent = signature;
   const open = new Set([...el.querySelectorAll('details[open][data-message]')].map(node => node.dataset.message));
-  const songsOpen = el.querySelector('.older')?.open;
-  const songsHtml = songItems.length ? `<details class="older"${songsOpen ? " open" : ""}>
-    <summary><b>Other playlist tracks</b><span>${songItems.length} ${songItems.length === 1 ? 'song' : 'songs'}</span></summary>
-    <ol class="playlist-tracks" aria-label="Other tracks in playlist order">${playlistRows(songItems, { canRemove: true })}</ol>
-  </details>` : '';
-  if (!msgs.length) { el.innerHTML = songsHtml + '<div class="empty">No messages yet. Songs added from now on will show here. Tap <b>Write</b> to send one.</div>'; return; }
+  if (!msgs.length) { el.innerHTML = '<div class="empty">No messages yet.</div>'; return; }
   const seen = state.seen;
   let lastDay = '';
-  el.innerHTML = songsHtml + msgs.map(m => {
+  el.innerHTML = msgs.map(m => {
     const d = new Date(m.first), day = dayFmt.format(d);
     const sep = day !== lastDay ? `<div class="day">${esc(day)}</div>` : ''; lastDay = day;
     const mine = m.by === me;
@@ -475,14 +487,14 @@ function renderInbox(force = false) {
         <div><p class="say">${m.tracks.map(t => `<span>${esc(t.name)}</span>`).join('')}</p>
         <div class="meta">${isNew ? 'New · ' : ''}${tag}${esc(nameOf(m.by))} · ${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''}${check}</div></div>
       </summary>
-      <ol class="playlist-tracks" aria-label="Songs in this message">${playlistRows(m.tracks, { linkTracks: !m.test, canRemove: !m.test && !m.deleted })}</ol>
+      <ol class="playlist-tracks" aria-label="Songs in this message">${playlistRows(m.tracks, { canRemove: !m.test && !m.deleted })}</ol>
       ${m.check && m.check !== 'checked' ? `<p class="note">${esc(m.check)}</p>` : ''}
       ${acts}
     </details></div>`;
   }).join('');
 }
-$('#vInbox').addEventListener('click', async ev => {
-  const button = ev.target.closest('[data-del], [data-song], [data-track-key]');
+$('main').addEventListener('click', async ev => {
+  const button = ev.target.closest('#vInbox [data-del], #vInbox [data-song], #vInbox [data-track-key], #vPlaylists [data-track-key]');
   if (!button) return;
   button.disabled = true;
   try {
@@ -504,30 +516,28 @@ function trackArtwork(url) {
     : '<span class="playlist-track-art" aria-hidden="true">♪</span>';
 }
 
-function playlistRows(items, { linkTracks = true, canRemove = false } = {}) {
+function playlistRows(items, { canRemove = false } = {}) {
   return items.map((track, i) => {
-    const uri = /^spotify:(track|episode):([a-zA-Z0-9]{22})$/.exec(track.uri);
-    const link = linkTracks && uri && `https://open.spotify.com/${uri[1]}/${uri[2]}`;
-    const tag = link ? 'a' : 'div';
     const details = [track.artist, track.album].filter(Boolean).join(' · ');
     const removable = canRemove && trackUri(track.uri) && Number.isSafeInteger(track.pos);
-    return `<li${removable ? ' class="can-remove"' : ''}><${tag} class="playlist-row"${link ? ` href="${link}" target="_blank" rel="noopener"` : ''}>
+    return `<li${removable ? ' class="can-remove"' : ''}><div class="playlist-row">
       <span class="playlist-position" aria-hidden="true">${Number.isSafeInteger(track.pos) ? track.pos + 1 : i + 1}</span>
       ${trackArtwork(track.img)}
       <span class="playlist-track"><strong>${esc(track.name)}</strong>${track.explicit || details ? `<small>${track.explicit ? '<abbr title="Explicit" class="ex">E</abbr>' : ''}${esc(details)}</small>` : ''}</span>
       <span class="playlist-duration">${fmtMs(track.ms)}</span>
-    </${tag}>${removable ? `<button class="iconbtn track-remove" type="button" aria-label="Remove ${esc(track.name)} from playlist"
+    </div>${removable ? `<button class="iconbtn track-remove" type="button" aria-label="Remove ${esc(track.name)} from playlist"
       data-track-key="${esc(keyOf(track))}" data-track-pos="${track.pos}">×</button>` : ''}</li>`;
   }).join('');
 }
 
 async function loadWatchTracks(panel, watchId, list, button, offset = 0) {
+  panel.querySelector('.playlist-note')?.remove();
   button.disabled = true;
   button.textContent = 'Loading…';
   try {
     const page = await api('/watch/' + watchId + '/tracks?offset=' + offset);
     if (!panel.isConnected) return;
-    list.insertAdjacentHTML('beforeend', playlistRows(page.tracks, { linkTracks: false }));
+    list.insertAdjacentHTML('beforeend', playlistRows(page.tracks));
     if (page.nextOffset === null) {
       button.remove();
       if (!list.children.length) panel.append('This playlist is empty.');
@@ -537,10 +547,14 @@ async function loadWatchTracks(panel, watchId, list, button, offset = 0) {
     }
   } catch (e) {
     if (!panel.isConnected) return;
-    if (e.status === 403 || e.status === 404) {
+    if ([400, 403, 404].includes(e.status)) {
       button.remove();
       panel.append('Spotify didn’t share the tracks for this playlist.');
     } else {
+      const note = document.createElement('p');
+      note.className = 'playlist-note';
+      note.textContent = e.status === 429 ? e.message : 'Couldn’t load the tracks.';
+      button.before(note);
       button.textContent = 'Retry loading tracks';
       button.onclick = () => loadWatchTracks(panel, watchId, list, button, offset);
     }
@@ -549,59 +563,76 @@ async function loadWatchTracks(panel, watchId, list, button, offset = 0) {
   }
 }
 
-function showWatchPanel(row, watch) {
-  row.querySelector('.watch-panel')?.remove();
-  const panel = document.createElement('div');
-  panel.className = 'watch-panel';
-  panel.dataset.snap = watch.snap || '';
-  row.append(panel);
-  if (watch.total == null) {
-    const player = document.createElement('iframe');
-    player.title = (watch.name || 'Playlist') + ' on Spotify';
-    player.className = 'watch-player';
-    player.src = 'https://open.spotify.com/embed/playlist/' + watch.id;
-    player.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
-    player.loading = 'lazy';
-    panel.append(player);
-    return;
-  }
-  const list = document.createElement('ol');
-  list.className = 'playlist-tracks';
-  list.setAttribute('aria-label', 'Tracks in playlist order');
-  const button = document.createElement('button');
-  button.className = 'btn ghost small';
-  panel.append(list, button);
-  loadWatchTracks(panel, watch.id, list, button);
+function playlistTile(id) {
+  const watch = state.watch.find(w => w.id === id);
+  if (id !== state.pid) return watch;
+  const selected = state.playlists.find(p => p.id === id);
+  return {
+    ...watch,
+    id, primary: true,
+    name: state.plName || watch?.name || selected?.name || 'Shared playlist',
+    owner: state.plOwner || watch?.owner,
+    coverUrl: state.plCover || watch?.coverUrl || state.items.find(t => t.img)?.img,
+  };
 }
 
-function renderWatchedPlaylists() {
-  const el = $('#inboxWatch');
-  const watches = new Map(state.watch.filter(w => /^[A-Za-z0-9]{22}$/.test(w.id)).map(w => [w.id, w]));
-  const existing = new Map([...el.children].map(row => [row.dataset.watch, row]));
-  for (const [id, row] of existing) if (!watches.has(id)) row.remove();
-  el.classList.toggle('hide', !watches.size);
+function renderPlaylistPanel(row, playlist) {
+  let panel = row.querySelector('.playlist-panel');
+  if (!row.open && !panel) return;
+  const items = playlist.primary ? state.items.filter(t => !isTest() || !t.hiddenInTest) : null;
+  const signature = JSON.stringify(items || [playlist.snap, playlist.total]);
+  if (panel?.dataset.signature === signature) return;
+  panel?.remove();
+  if (!row.open) return;
+  panel = document.createElement('div');
+  panel.className = 'playlist-panel';
+  panel.dataset.signature = signature;
+  row.append(panel);
+  const list = document.createElement('ol');
+  list.className = 'playlist-tracks';
+  list.setAttribute('aria-label', playlist.name + ' tracks in playlist order');
+  panel.append(list);
+  if (items) {
+    list.innerHTML = playlistRows(items, { canRemove: true });
+    if (!items.length) panel.append(state.plName ? 'This playlist is empty.' : 'Waiting for the first playlist check.');
+  } else {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn ghost small';
+    panel.append(button);
+    loadWatchTracks(panel, playlist.id, list, button);
+  }
+}
+
+const playlistColors = ["#344c70", "#2e5b60", "#375448", "#624c37", "#5d424c"];
+function renderPlaylistTiles() {
+  const el = $('#playlistTiles');
+  const ids = new Set([state.pid, ...state.watch.map(w => w.id)].filter(id => /^[A-Za-z0-9]{22}$/.test(id)));
+  const existing = new Map([...el.children].map(row => [row.dataset.playlist, row]));
+  for (const [id, row] of existing) if (!ids.has(id)) row.remove();
+  $('#emptyPlaylists').classList.toggle('hide', !!ids.size);
 
   let index = 0;
-  for (const [id, watch] of watches) {
+  for (const id of ids) {
+    const playlist = playlistTile(id);
     let row = existing.get(id);
     if (!row) {
       row = document.createElement('details');
-      row.dataset.watch = id;
+      row.className = 'playlist-tile';
+      row.dataset.playlist = id;
       const summary = document.createElement('summary');
-      summary.className = 'wrow';
+      summary.className = 'playlist-tile-summary';
       row.append(summary);
       row.addEventListener('toggle', () => {
-        const current = state.watch.find(w => w.id === id);
-        if (!row.open || !current) {
-          row.querySelector('.watch-panel')?.remove();
-          return;
-        }
-        showWatchPanel(row, current);
+        const current = playlistTile(id);
+        if (!row.open || !current) return;
+        renderPlaylistPanel(row, current);
         if (current.fresh) {
           api('/watch/' + id + '/seen', 'POST').then(() => {
             const viewed = state.watch.find(w => w.id === id);
             if (viewed?.snap === current.snap) viewed.fresh = '';
-            renderWatchedPlaylists();
+            renderPlaylistTiles();
+            updateBadge();
           }).catch(err => toast(err.message));
         }
       });
@@ -609,17 +640,22 @@ function renderWatchedPlaylists() {
     if (el.children[index] !== row) el.insertBefore(row, el.children[index] || null);
     index++;
 
-    const status = watch.fresh || (watch.changedAt ? 'Updated ' + fmtAgo(watch.changedAt) : '');
+    const { name, owner, primary, fresh, changedAt } = playlist;
+    const cover = playlist.coverUrl?.startsWith('https://') ? playlist.coverUrl : '';
+    const status = fresh || (changedAt ? 'Updated ' + fmtAgo(changedAt) : '');
+    const subtitle = [primary ? 'Shared playlist' : '', owner].filter(Boolean).join(' · ');
     const summary = row.firstElementChild;
-    const label = JSON.stringify([watch.name, watch.owner, status, watch.fresh]);
+    const label = JSON.stringify([name, subtitle, cover, status, !!fresh]);
     if (summary.dataset.label !== label) {
       summary.dataset.label = label;
-      summary.classList.toggle('fresh', !!watch.fresh);
-      summary.innerHTML = `<b>${esc(watch.name || 'Playlist')}</b>${watch.owner ? `<span>${esc(watch.owner)}</span>` : ''}
-        ${status ? `<em>${esc(status)}</em>` : ''}`;
+      const color = [...id].reduce((value, char) => (value * 31 + char.charCodeAt(0)) % playlistColors.length, 0);
+      summary.style.backgroundColor = playlistColors[color];
+      summary.innerHTML = `${cover ? `<img class="playlist-tile-color" src="${esc(cover)}" alt="">` : ''}
+        ${trackArtwork(cover)}<span class="playlist-tile-name"><strong>${esc(name || 'Playlist')}</strong>
+        ${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</span>
+        ${status ? `<small class="playlist-tile-status${fresh ? ' fresh' : ''}">${esc(status)}</small>` : ''}`;
     }
-    const panel = row.querySelector('.watch-panel');
-    if (row.open && panel && panel.dataset.snap !== (watch.snap || '')) showWatchPanel(row, watch);
+    renderPlaylistPanel(row, playlist);
   }
 }
 
@@ -640,7 +676,7 @@ function renderPending() {
   if (signature === pendingContent) return;
   pendingContent = signature;
   const el = $('#pending');
-  el.classList.toggle('hide', !active.length || state.view === 'vLogin');
+  el.classList.toggle('hide', !active.length || state.view !== 'vInbox');
   el.innerHTML = active.map(o => `<div class="prow"><div><b>${esc(o.label)}</b><small data-due="${o.due}" data-test="${o.test}" data-status="${o.status}"></small></div>
     ${o.status === 'pending' ? `<button class="chip" data-id="${esc(o.id)}" data-action="now">Do it now</button><button class="chip" data-id="${esc(o.id)}" data-action="cancel">Cancel</button>` : ''}</div>`).join('');
   renderPendingTimes();
@@ -678,6 +714,7 @@ async function refresh() {
   Object.assign(state, data, { pid: data.settings.pid || '' });
   renderPending();
   if (state.view === 'vInbox') { renderInbox(); markSeen(); }
+  if (state.view === 'vPlaylists') renderPlaylistTiles();
   updateBadge();
   if (state.view) updateHeader();
 }
@@ -1173,7 +1210,9 @@ $('#sendBtn').addEventListener('click', async () => {
     state.segs = [];
     $('#msg').value = '';
     renderSegs();
+    setComposer(false);
     show('vInbox');
+    $('#composeBtn').focus();
   } catch (err) {
     toast(err.message);
     button.disabled = false;
@@ -1372,9 +1411,9 @@ act('#refreshBtn', 'click', async () => {
 
 function goToNotification() {
   const watch = notificationRoute.get('watch');
-  if (watch && state.watch.some(w => w.id === watch)) {
-    show('vInbox');
-    const row = [...$('#inboxWatch').children].find(el => el.dataset.watch === watch);
+  if (watch && playlistTile(watch)) {
+    show('vPlaylists');
+    const row = [...$('#playlistTiles').children].find(el => el.dataset.playlist === watch);
     if (row) {
       row.open = true;
       requestAnimationFrame(() => row.scrollIntoView({ block: 'start' }));

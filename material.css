@@ -98,9 +98,9 @@ label { font-weight: 500; color: var(--accent); }
   list-style: none;
   cursor: pointer;
 }
-.message-summary::-webkit-details-marker, .older summary::-webkit-details-marker { display: none; }
+.message-summary::-webkit-details-marker, .playlist-tile-summary::-webkit-details-marker { display: none; }
 .message-summary:hover, .bub[open] > .message-summary { background: var(--panel); }
-.message-summary::after, .older summary::after {
+.message-summary::after, .playlist-tile-summary::after {
   content: "";
   justify-self: center;
   width: 7px;
@@ -109,7 +109,7 @@ label { font-weight: 500; color: var(--accent); }
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
-.bub[open] > .message-summary::after, .older[open] > summary::after { transform: rotate(225deg); }
+.bub[open] > .message-summary::after, .playlist-tile[open] > summary::after { transform: rotate(225deg); }
 .bub .say, .me .bub .say { font: 500 15px/1.3 Roboto, system-ui, sans-serif; color: var(--ink); }
 .bub.new .say { color: var(--accent); }
 .bub .meta { margin-top: 3px; opacity: 1; color: var(--mute); }
@@ -117,8 +117,6 @@ label { font-weight: 500; color: var(--accent); }
 .bub .mact, .bub .note { margin: 8px 4px; }
 .bub .playlist-tracks { margin: 0 4px 4px; }
 #reads { font: 500 26px/1.18 Roboto, system-ui, sans-serif; color: var(--ink); }
-.watch, .older { border: 0; border-radius: 24px; background: var(--panel); }
-.wrow.fresh em { color: var(--accent); }
 .check.ok { background: #def4e8; color: var(--ok); border: 1px solid var(--ok); }
 .check.bad { background: var(--error-container); color: #741e16; border: 1px solid var(--error); }
 .check.warn { background: var(--warn); color: var(--warn-ink); border: 1px solid #b58b37; }
@@ -144,18 +142,9 @@ nav {
 #toast { background: #252e38; color: #fff; width: max-content; }
 .plist { color: var(--ink); background: var(--bg); font-family: inherit; }
 
-.older { margin-inline: 0; padding: 4px 8px; }
-.older summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 14px;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding-inline: 4px;
-  list-style: none;
-}
-.older summary b { font-weight: 500; color: var(--ink); }
-.older .playlist-tracks { max-height: 55vh; overflow-y: auto; }
+.message-actions { display: flex; justify-content: flex-end; margin: 8px 0; }
+#vWrite > .card { margin-inline: 0; }
+
 .playlist-tracks { margin: 0; padding: 0; list-style: none; }
 .playlist-tracks li + li { border-top: 1px solid var(--panel2); }
 .playlist-row {
@@ -169,7 +158,6 @@ nav {
   color: var(--ink);
   text-decoration: none;
 }
-a.playlist-row:is(:hover, :focus-visible) { background: var(--panel); outline-offset: -2px; }
 .playlist-position, .playlist-duration { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .playlist-track-art { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 5px; object-fit: cover; background: var(--panel2); color: var(--accent); }
 .playlist-track strong, .playlist-track small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -177,40 +165,60 @@ a.playlist-row:is(:hover, :focus-visible) { background: var(--panel); outline-of
 .playlist-track small { color: var(--mute); font-size: 12px; }
 .playlist-track abbr { text-decoration: none; }
 
-#inboxWatch details { scroll-margin-top: calc(env(safe-area-inset-top) + 84px); }
-#inboxWatch .wrow {
-  grid-template-columns: minmax(0, 1fr) auto 12px;
-  column-gap: 10px;
+#vPlaylists { padding: 14px 16px; }
+#playlistTiles { display: grid; gap: 10px; }
+.playlist-tile {
+  background: var(--panel);
+  border-radius: 16px;
+  scroll-margin-top: calc(env(safe-area-inset-top) + 84px);
+}
+.playlist-tile-summary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto 14px;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  color: #fff;
   cursor: pointer;
   list-style: none;
-  min-height: 48px;
-  align-content: center;
 }
-#inboxWatch summary::-webkit-details-marker { display: none; }
-#inboxWatch .wrow::after {
+.playlist-tile-color {
+  position: absolute;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(20px);
+  transform: scale(1.25);
+}
+.playlist-tile-summary:has(.playlist-tile-color)::before {
   content: "";
-  grid-row: 1 / 3;
-  grid-column: 3;
-  align-self: center;
-  justify-self: center;
-  width: 7px;
-  height: 7px;
-  border: solid var(--accent);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(105deg, #1018208c, #101820b8);
 }
-#inboxWatch details[open] > summary { background: var(--info); }
-#inboxWatch details[open] > summary::after { transform: rotate(225deg); }
-.watch-panel { margin-top: 6px; padding-bottom: 4px; }
-.watch-panel .playlist-tracks { max-height: 352px; overflow-y: auto; margin: 0; }
-.watch-panel .btn { margin: 6px 0; }
-.watch-player { display: block; width: 100%; height: 352px; border: 0; border-radius: 16px; }
-@media (min-height: 700px) {
-  .watch-player { height: 432px; }
+.playlist-tile-summary .playlist-track-art {
+  width: 38px;
+  height: 38px;
+  background: #ecf3ff25;
+  color: #fff;
 }
-@media (max-width: 360px) {
-  #inboxWatch { margin-inline: 0; padding-inline: 4px; }
-}
+.playlist-tile-name > * { display: block; }
+.playlist-tile-name strong { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.playlist-tile-name small, .playlist-tile-status { color: #fff; font-size: 12px; }
+.playlist-tile-status { max-width: 78px; text-align: right; }
+.playlist-tile-status.fresh { font-weight: 700; }
+.playlist-tile-summary::after { grid-column: 4; border-color: #fff; }
+.playlist-panel { padding: 4px 10px 10px; color: var(--mute); font-size: 14px; }
+.playlist-panel .playlist-tracks li + li { border-color: var(--panel2); }
+.playlist-panel .btn { margin-top: 6px; }
+.playlist-note { margin: 6px 0 0; }
 
 .playlist-tracks .can-remove { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; }
 .track-remove { font-size: 22px; font-weight: 400; color: var(--mute); }

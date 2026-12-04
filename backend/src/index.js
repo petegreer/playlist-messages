@@ -71,7 +71,7 @@ async function state(env) {
     spotifyExpiry: tokens?.reauthorizeAt ?? null, accessExpiry: tokens?.expires ?? null,
     lastCron: values.lastCron ?? null, migrated: !!values.migrated, pushEnabled: !!result[4].results.length,
     vapidPublicKey: env.VAPID_PUBLIC_KEY || null,
-    watch: result[1].results.map(({ changed_at, next_check, ...w }) => ({ ...w, changedAt: changed_at })),
+    watch: result[1].results.map(({ changed_at, next_check, cover_url, ...w }) => ({ ...w, changedAt: changed_at, coverUrl: cover_url })),
     learn: Object.fromEntries(result[2].results.map(r => [r.phrase, JSON.parse(r.json)])),
     phraseSplits: Object.fromEntries(result[5].results.map(r => [r.phrase, JSON.parse(r.parts)])),
     queue: result[3].results.map(unpack),
