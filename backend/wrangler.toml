@@ -1,0 +1,15 @@
+name = "mixtape-messages"
+main = "src/index.js"
+compatibility_date = "2026-12-03"
+compatibility_flags = ["fetch_redirect_error"]
+workers_dev = true
+preview_urls = false
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mixtape-messages"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

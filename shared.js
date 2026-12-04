@@ -1,0 +1,28 @@
+export const DAY = 86_400_000;
+export const READ_SCOPES = 'playlist-read-private playlist-read-collaborative user-read-private';
+export const WRITE_SCOPES = READ_SCOPES + ' playlist-modify-private playlist-modify-public';
+export const canModify = scope => ['playlist-modify-private', 'playlist-modify-public'].every(s => (scope || '').split(' ').includes(s));
+
+export const norm = s => String(s || '').toLowerCase()
+  .replace(/[’‘`´]/g, "'").replace(/&/g, ' and ').replace(/'/g, '')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+
+export const clean = name => norm(String(name || '')
+  .replace(/\s+-\s+(?:(?:\d{4}\s+)?remaster(?:ed)?\b|live\b|radio edit\b|(?:album|single|acoustic|demo|mono|stereo) version\b).*$/i, '')
+  .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, ''));
+
+export const keyOf = t => t.key || t.uri + '|' + t.at;
+
+export function group(items) {
+  const out = [];
+  for (const t of items) {
+    const last = out.at(-1);
+    if (last && last.by === t.by && Math.abs(t.ts - last.last) < 15 * 60_000) {
+      last.tracks.push(t);
+      last.last = t.ts;
+    } else {
+      out.push({ key: keyOf(t), by: t.by, first: t.ts, last: t.ts, tracks: [t] });
+    }
+  }
+  return out;
+}
