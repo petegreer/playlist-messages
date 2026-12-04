@@ -267,7 +267,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5.4';
+const APP_VERSION = 'v5.5';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -650,8 +650,8 @@ function renderPlaylistTiles() {
       summary.dataset.label = label;
       const color = [...id].reduce((value, char) => (value * 31 + char.charCodeAt(0)) % playlistColors.length, 0);
       row.style.setProperty('--playlist-color', playlistColors[color]);
-      summary.innerHTML = `${cover ? `<img class="playlist-tile-color" src="${esc(cover)}" alt="">` : ''}
-        ${trackArtwork(cover)}<span class="playlist-tile-name"><strong>${esc(name || 'Playlist')}</strong>
+      row.style.setProperty('--playlist-cover', cover ? `url(${CSS.escape(cover)})` : 'none');
+      summary.innerHTML = `${trackArtwork(cover)}<span class="playlist-tile-name"><strong>${esc(name || 'Playlist')}</strong>
         ${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</span>
         ${status ? `<small class="playlist-tile-status${fresh ? ' fresh' : ''}">${esc(status)}</small>` : ''}`;
     }
