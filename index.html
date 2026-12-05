@@ -264,7 +264,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, bracketBase, catalogShard, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v6.1';
+const APP_VERSION = 'v6.2';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -911,12 +911,21 @@ async function lookupPhrase(phrase, budget) {
 }
 
 async function manualSearch(phrase) {
-  const local = await catalogTracks(norm(phrase));
+  const key = norm(phrase);
+  const local = await catalogTracks(key);
   if (local.length) return local;
-  const tracks = await pacedSearch('/search', { phrase });
-  prog('');
-  return [...new Map(tracks.map(track => [track.uri, track])).values()]
-    .sort((a, b) => Number(clean(b.name) === norm(phrase)) - Number(clean(a.name) === norm(phrase)));
+  try {
+    if (key && key.split(' ').length <= MAXLEN) {
+      const result = cachedPhrase(key) || await pacedSearch('/search/phrase', { phrase });
+      phraseMemory.set(key, result);
+      if (result.exact.length) return [...result.exact, ...result.suggestions];
+    }
+    const tracks = await pacedSearch('/search', { phrase });
+    return [...new Map(tracks.map(track => [track.uri, track])).values()]
+      .sort((a, b) => Number(clean(b.name) === key) - Number(clean(a.name) === key));
+  } finally {
+    prog('');
+  }
 }
 /* ---------- matching order ----------
    1 remembered readable picks, then exact titles from the library or search
