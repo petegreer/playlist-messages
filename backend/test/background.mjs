@@ -21,7 +21,7 @@ const start = Date.now();
 let playlist = [track('A', 'Protected song', start - 25 * 3600_000)];
 let primaryCover = 'https://i.scdn.co/image/primary', watchCover = 'https://i.scdn.co/image/watch';
 let snapshot = 1, watchVersion = 1, watchTotal = 10, mutations = [], fcm = [], requests = [];
-const titleLookups = [], artistLookups = [];
+const titleLookups = [];
 const addTimes = [];
 let refreshFailure = false, brokenWrite = false, badVerify = false, expiredSub = false;
 const vapid = crypto.createECDH('prime256v1');
@@ -49,18 +49,6 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   outboundService: async req => {
     const url = new URL(req.url);
     requests.push([req.method, url.hostname, url.pathname]);
-    if (url.hostname === 'itunes.apple.com') {
-      const title = url.searchParams.get('term');
-      artistLookups.push(title);
-      assert.equal(url.searchParams.get('attribute'), 'songTerm');
-      assert.equal(req.headers.get('authorization'), null);
-      return json({ results: [
-        { trackName: 'Reckoner', artistName: 'Radiohead' },
-        { trackName: 'Reckon', artistName: 'Unavailable Artist' },
-        { trackName: 'Reckon', artistName: 'Unavailable Artist' },
-        { trackName: 'Reckon', artistName: 'Adam Craig' },
-      ] });
-    }
     if (url.hostname === 'accounts.spotify.com') {
       const form = new URLSearchParams(await req.text());
       if (form.get('grant_type') === 'refresh_token') {
@@ -259,8 +247,8 @@ try {
   await call('/settings','POST',{primaryCheckMin:0},400);
 
   const searches = () => requests.filter(([, , path])=>path==='/v1/search').length;
-  const lookup = (phrase, cacheOnly = false, status = 200, discover = false) =>
-    call('/search/phrase','POST',{phrase,cacheOnly,discover},status);
+  const lookup = (phrase, cacheOnly = false, status = 200, discover = false, artistHints) =>
+    call('/search/phrase','POST',{phrase,cacheOnly,discover,artistHints},status);
   const beforeSearch = searches();
   assert.equal(await lookup('not looked up', true), null);
   assert.equal(searches(), beforeSearch);
@@ -306,17 +294,21 @@ try {
   assert((await lookup('reckon', false, 429)).searchWaitMs > 0);
   await resetSearchGap();
   assert.deepEqual((await lookup('reckon')).exact, []);
-  assert.deepEqual(artistLookups, []);
-  // The cached title-only miss can still be searched by a discovered artist.
-  assert((await lookup('reckon', false, 429, true)).searchWaitMs > 0);
+  // A cached title-only miss requests artist hints without repeating either Spotify search.
+  assert.equal((await lookup('Reckon', false, 200, true)).needArtists, true);
+  assert.equal((await lookup('Reckon', true, 200, true)).needArtists, false);
+  assert.equal(titleLookups.length, reckonStart + 2);
+  const artists = [null, 'Unavailable Artist', 'Unavailable Artist', 'Adam Craig', 'Another Artist'];
+  assert((await lookup('Reckon', false, 429, true, artists)).searchWaitMs > 0);
   await resetSearchGap();
-  assert((await lookup('reckon', false, 429, true)).searchWaitMs > 0);
+  assert((await lookup('Reckon', false, 429, true, artists)).searchWaitMs > 0);
   await resetSearchGap();
-  const discovered = await lookup('reckon', false, 200, true);
+  const discovered = await lookup('Reckon', false, 200, true, artists);
   assert.deepEqual(discovered.exact.map(({ name, artist }) => [name, artist]), [['Reckon','Adam Craig']]);
-  assert.equal(discovered.discoveryAttempted, true);
-  assert.equal((await lookup('reckon', false, 200, true)).searched, false);
-  assert.deepEqual(artistLookups, ['reckon']);
+  assert.equal(discovered.needArtists, false);
+  const cached = await lookup('reckon', false, 200, true);
+  assert.equal(cached.searched, false);
+  assert.equal(cached.needArtists, false);
   assert.deepEqual(titleLookups.slice(reckonStart), [
     'track:"reckon"', 'reckon', 'track:"reckon" artist:"unavailable artist"', 'track:"reckon" artist:"adam craig"',
   ]);

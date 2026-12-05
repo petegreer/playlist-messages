@@ -10,34 +10,17 @@ const titleContains = (title, phrase) => (' ' + clean(title) + ' ').includes(' '
 const artistMatches = (track, artist) => [track.artist, ...track.artist.split(', ')]
   .some(name => norm(name) === norm(artist));
 
-async function discoverArtists(db, phrase, key) {
-  const cacheKey = JSON.stringify(['itunes-artists', key]);
-  const cached = await query(db, 'SELECT json FROM search_cache WHERE k=? AND t>?', cacheKey, Date.now() - MISS_TTL).first('json');
-  if (cached !== null) return JSON.parse(cached);
-
-  const params = new URLSearchParams({ term: phrase, media: 'music', entity: 'song', attribute: 'songTerm', limit: '30' });
-  let results;
-  try {
-    const response = await fetch('https://itunes.apple.com/search?' + params, {
-      redirect: 'error', signal: AbortSignal.timeout(4_000),
-    });
-    if (!response.ok) return null;
-    ({ results } = await response.json());
-  } catch {
-    return null;
-  }
-  if (!Array.isArray(results)) return null;
-
+function artistHints(names, preferred) {
   const artists = new Map();
-  for (const track of results) {
-    if (clean(track?.trackName) !== key || typeof track.artistName !== 'string') continue;
-    const artist = track.artistName.replaceAll('"', '').trim();
-    const artistKey = norm(artist);
-    if (artistKey && artist.length <= 100 && !artists.has(artistKey)) artists.set(artistKey, artist);
+  for (const name of names.slice(0, 8)) {
+    if (typeof name !== 'string') continue;
+    const artist = name.replaceAll('"', '').trim();
+    const key = norm(artist);
+    if (!key || key === norm(preferred) || artist.length > 100 || artists.has(key)) continue;
+    artists.set(key, artist);
+    if (artists.size === MAX_DISCOVERED_ARTISTS) break;
   }
-  const names = [...artists.values()];
-  await query(db, 'INSERT OR REPLACE INTO search_cache VALUES (?,?,?)', cacheKey, JSON.stringify(names), Date.now()).run();
-  return names;
+  return artists.values();
 }
 
 async function searchTracks(db, api, phrase, offset = 0) {
@@ -77,13 +60,17 @@ export async function lookupPhrase(env, data) {
   const wordCount = key.split(' ').length;
   if (!key || phrase.length > 256 || wordCount > MAX_PHRASE_WORDS) throw new Problem('Invalid phrase');
   const discover = data.discover === true && wordCount <= 2;
+  const hints = discover && Array.isArray(data.artistHints) ? data.artistHints : null;
 
   const { DB: db } = env;
   const row = await query(db, 'SELECT result,expires FROM phrase_results WHERE phrase=? AND expires>?',
     key, Date.now()).first();
   const previous = row && JSON.parse(row.result);
-  if (previous && (!discover || previous.exact.length || previous.discoveryChecked || data.cacheOnly === true)) {
-    return { ...previous, expiresAt: row.expires, searched: false };
+  if (previous) {
+    const needArtists = discover && !previous.exact.length && !previous.discoveryChecked && data.cacheOnly !== true;
+    if (!needArtists || hints === null) {
+      return { ...previous, expiresAt: row.expires, searched: false, needArtists };
+    }
   }
   if (data.cacheOnly === true) return null;
 
@@ -92,10 +79,10 @@ export async function lookupPhrase(env, data) {
   const queries = artist ? [titleQuery + ` artist:"${artist}"`, titleQuery]
     : wordCount <= 2 ? [titleQuery, phrase] : [titleQuery];
   const api = spotify(env);
-  const candidates = new Map();
+  const candidates = new Map((previous?.suggestions || []).map(track => [track.uri, track]));
   let exact = [], searched = false;
 
-  for (const text of queries) {
+  for (const text of previous ? [] : queries) {
     const result = await searchTracks(db, api, text);
     searched ||= result.searched;
     const preferred = artist && text !== titleQuery;
@@ -105,13 +92,9 @@ export async function lookupPhrase(env, data) {
   }
   if (!exact.length) exact = [...candidates.values()].filter(t => clean(t.name) === key);
 
-  const discoveryAttempted = !exact.length && discover;
-  let discoveryChecked = false;
-  if (discoveryAttempted) {
-    const names = await discoverArtists(db, phrase, key);
-    discoveryChecked = names !== null;
-    const hints = (names || []).filter(name => norm(name) !== norm(artist)).slice(0, MAX_DISCOVERED_ARTISTS);
-    for (const hint of hints) {
+  const discoveryChecked = !exact.length && hints !== null;
+  if (discoveryChecked) {
+    for (const hint of artistHints(hints, artist)) {
       const result = await searchTracks(db, api, titleQuery + ` artist:"${hint}"`);
       searched ||= result.searched;
       exact = result.tracks.filter(t => clean(t.name) === key && artistMatches(t, hint));
@@ -132,7 +115,7 @@ export async function lookupPhrase(env, data) {
     WHERE phrase_results.expires<=? OR excluded.missed=0 OR
       (phrase_results.missed=1 AND NOT coalesce(json_extract(phrase_results.result,'$.discoveryChecked'),0))`,
     key, JSON.stringify(saved), +!exact.length, expiresAt, now).run();
-  return { ...saved, expiresAt, searched, discoveryAttempted };
+  return { ...saved, expiresAt, searched, needArtists: discover && !exact.length && !discoveryChecked };
 }
 
 export const usableLearn = (phrase, track, kind) => trackUri(track?.uri) && typeof track.name === 'string' &&
