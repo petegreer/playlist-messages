@@ -1,4 +1,4 @@
-import { clean, DAY, DROPPABLE, MAX_PHRASE_WORDS, MAX_SAVED_SEARCH_KEYS, norm, trackUri } from '../../shared.js';
+import { clean, DAY, DROPPABLE, hasQuestionMark, MAX_PHRASE_WORDS, MAX_SAVED_SEARCH_KEYS, norm, trackUri } from '../../shared.js';
 import { Problem, query, rows } from './db.js';
 import { slim, spotify } from './spotify.js';
 
@@ -62,8 +62,21 @@ export async function savedPhrases(db, { phrases }) {
   const keys = [...new Set(phrases.map(norm).filter(key => key && key.split(' ').length <= MAX_PHRASE_WORDS))];
   if (!keys.length) return {};
   const cached = await rows(db, `SELECT phrase,result,expires FROM phrase_results WHERE expires>? AND
-    phrase IN (SELECT value FROM json_each(?))`, Date.now(), JSON.stringify(keys));
-  return Object.fromEntries(cached.map(({ phrase, result, expires }) => [phrase, { ...JSON.parse(result), expiresAt: expires }]));
+    phrase IN (SELECT value FROM json_each(?)) ORDER BY phrase LIKE 'plain:%'`, Date.now(),
+    JSON.stringify(keys.flatMap(key => [key, 'plain:' + key])));
+  const results = new Map();
+  for (const { phrase, result, expires } of cached) {
+    const data = JSON.parse(result);
+    if (!phrase.startsWith('plain:')) {
+      results.set(phrase, { ...data, expiresAt: expires });
+    } else if (data.exact.length) {
+      const key = phrase.slice(6), previous = results.get(key);
+      const exact = [...new Map([...(previous?.exact || []), ...data.exact].map(track => [track.uri, track])).values()]
+        .sort((a, b) => Number(hasQuestionMark(a.name)) - Number(hasQuestionMark(b.name)));
+      results.set(key, { ...data, exact, expiresAt: Math.min(expires, previous?.expiresAt ?? expires) });
+    }
+  }
+  return Object.fromEntries(results);
 }
 
 export async function lookupPhrase(env, data) {
@@ -71,12 +84,24 @@ export async function lookupPhrase(env, data) {
   const key = norm(phrase);
   const wordCount = key.split(' ').length;
   if (!key || phrase.length > 256 || wordCount > MAX_PHRASE_WORDS) throw new Problem('Invalid phrase');
+  const plainTitle = data.plainTitle === true;
+  const cacheKey = plainTitle ? 'plain:' + key : key;
+  const matches = track => clean(track.name) === key && (!plainTitle || !hasQuestionMark(track.name));
   const discover = data.discover === true && wordCount <= 2;
   const hints = discover && Array.isArray(data.artistHints) ? data.artistHints : null;
 
   const { DB: db } = env;
+  if (plainTitle) {
+    const ordinary = await query(db, 'SELECT result,expires FROM phrase_results WHERE phrase=? AND expires>?',
+      key, Date.now()).first();
+    if (ordinary) {
+      const result = JSON.parse(ordinary.result);
+      const exact = result.exact.filter(matches);
+      if (exact.length) return { ...result, exact, expiresAt: ordinary.expires, searched: false, needArtists: false };
+    }
+  }
   const row = await query(db, 'SELECT result,expires FROM phrase_results WHERE phrase=? AND expires>?',
-    key, Date.now()).first();
+    cacheKey, Date.now()).first();
   const previous = row && JSON.parse(row.result);
   if (previous) {
     const needArtists = discover && !previous.exact.length && !previous.discoveryChecked && data.cacheOnly !== true;
@@ -99,24 +124,24 @@ export async function lookupPhrase(env, data) {
     searched ||= result.searched;
     const preferred = artist && text !== titleQuery;
     for (const t of result.tracks) if (!candidates.has(t.uri)) candidates.set(t.uri, t);
-    exact = result.tracks.filter(t => clean(t.name) === key && (!preferred || artistMatches(t, artist)));
+    exact = result.tracks.filter(t => matches(t) && (!preferred || artistMatches(t, artist)));
     if (exact.length) break;
   }
-  if (!exact.length) exact = [...candidates.values()].filter(t => clean(t.name) === key);
+  if (!exact.length) exact = [...candidates.values()].filter(matches);
 
   const discoveryChecked = !exact.length && hints !== null;
   if (discoveryChecked) {
     for (const hint of artistHints(hints, artist)) {
       const result = await searchTracks(db, api, titleQuery + ` artist:"${hint}"`);
       searched ||= result.searched;
-      exact = result.tracks.filter(t => clean(t.name) === key && artistMatches(t, hint));
+      exact = result.tracks.filter(t => matches(t) && artistMatches(t, hint));
       if (exact.length) break;
     }
   }
 
   const saved = {
     exact: [...new Map(exact.map(t => [t.uri, t])).values()],
-    suggestions: [...candidates.values()].filter(t => clean(t.name) !== key && titleContains(t.name, key))
+    suggestions: [...candidates.values()].filter(t => !matches(t) && titleContains(t.name, key))
       .sort((a, b) => clean(a.name).length - clean(b.name).length).slice(0, 6),
     discoveryChecked,
   };
@@ -126,7 +151,7 @@ export async function lookupPhrase(env, data) {
     result=excluded.result,missed=excluded.missed,expires=excluded.expires
     WHERE phrase_results.expires<=? OR excluded.missed=0 OR
       (phrase_results.missed=1 AND NOT coalesce(json_extract(phrase_results.result,'$.discoveryChecked'),0))`,
-    key, JSON.stringify(saved), +!exact.length, expiresAt, now).run();
+    cacheKey, JSON.stringify(saved), +!exact.length, expiresAt, now).run();
   return { ...saved, expiresAt, searched, needArtists: discover && !exact.length && !discoveryChecked };
 }
 

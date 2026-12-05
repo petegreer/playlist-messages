@@ -120,6 +120,11 @@ const mf = new Miniflare(convertV4MiniflareOptions({
           : [trackResult('E', 'Reckon (More Words)', 'Unavailable Artist'), trackResult('F', 'Reckoner', 'Radiohead')];
         return json({ tracks: { items } });
       }
+      if (q.includes('plain fixture')) {
+        const named = q.includes('example artist');
+        const item = track(named ? 'J' : 'K', named ? 'Plain Fixture' : 'Plain Fixture?', Date.now()).item;
+        return json({ tracks: { items: [item] } });
+      }
       const title = q.includes('blue sky at night') ? 'Blue Sky at Night' :
         q.includes('see you tonight') ? 'See You Tonight Again' : 'See the Sky';
       return json({ tracks: { items: [track('C',title,Date.now()).item] } });
@@ -318,6 +323,25 @@ try {
   assert.deepEqual(titleLookups.slice(reckonStart), [
     'track:"reckon"', 'reckon', 'track:"reckon" artist:"unavailable artist"', 'track:"reckon" artist:"adam craig"',
   ]);
+
+  const plain = (body, status = 200) => call('/search/phrase','POST',{phrase:'Plain Fixture',...body},status);
+  await resetSearchGap();
+  assert.equal((await plain({})).exact[0].name,'Plain Fixture?');
+  assert((await plain({plainTitle:true,discover:true},429)).searchWaitMs > 0);
+  await resetSearchGap();
+  const missingPlain = await plain({plainTitle:true,discover:true});
+  assert.equal(missingPlain.needArtists,true);
+  assert.deepEqual(missingPlain.exact,[]);
+  assert.equal(missingPlain.suggestions[0].name,'Plain Fixture?');
+  await resetSearchGap();
+  const literal = await plain({plainTitle:true,discover:true,artistHints:['Example Artist']});
+  assert.equal(literal.exact[0].name,'Plain Fixture');
+  const beforeReuse = searches();
+  assert.equal((await plain({plainTitle:true,discover:true})).exact[0].name,'Plain Fixture');
+  assert.equal((await plain({})).exact[0].name,'Plain Fixture?');
+  const bothTitles = await call('/search/saved','POST',{phrases:['Plain Fixture']});
+  assert.deepEqual(bothTitles['plain fixture'].exact.map(track => track.name),['Plain Fixture','Plain Fixture?']);
+  assert.equal(searches(),beforeReuse);
 
   const ordinary = (await call('/state')).items.find(t=>t.name==='Protected song' && t.by===owner);
   const removeTrack = (item,test) => call('/queue','POST',
