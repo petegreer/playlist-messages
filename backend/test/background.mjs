@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { clean } from '../../shared.js';
+
+assert.equal(clean('Hey (I Miss You)'), 'hey i miss you');
+assert.equal(clean('Thank You - Remastered 2011'), 'thank you');
+assert.equal(clean('See You Soon (Live in Sydney)'), 'see you soon');
 
 const owner = 'pete', friend = 'friend';
 const pid = 'P'.repeat(22), watchId = 'W'.repeat(22);

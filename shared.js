@@ -11,9 +11,22 @@ export const norm = s => String(s || '').toLowerCase()
   .replace(/[’‘`´]/g, "'").replace(/&/g, ' and ').replace(/'/g, '')
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
 
-export const clean = name => norm(String(name || '')
-  .replace(/\s+-\s+(?:(?:\d{4}\s+)?remaster(?:ed)?\b|live\b|radio edit\b|(?:album|single|acoustic|demo|mono|stereo) version\b).*$/i, '')
-  .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, ''));
+const editionLabel = /^(?:(?:\d{4} )?remaster(?:ed)?(?: \d{4})?|(?:album|single|acoustic|demo|stereo|mono|karaoke)(?: version| mix)?|radio edit|radio version|instrumental|live(?: (?:at|from|in|on) .+)?|(?:feat|ft|featuring) .+)$/;
+
+export function clean(name) {
+  const title = String(name || '').replace(/\(([^()]*)\)|\[([^\[\]]*)\]/g,
+    (part, round, square) => editionLabel.test(norm(round ?? square)) ? '' : part);
+  const parts = title.split(/\s+-\s+/);
+  while (parts.length > 1 && editionLabel.test(norm(parts.at(-1)))) parts.pop();
+  return norm(parts.join(' - '));
+}
+
+export function bracketBase(name) {
+  const match = String(name || '').trim().match(/^(.+?)\s*(?:\(([^()]*)\)|\[([^\[\]]*)\])$/);
+  if (!match) return '';
+  const base = clean(match[1]);
+  return base !== clean(name) ? base : '';
+}
 
 export function catalogShard(phrase) {
   let hash = 0;
