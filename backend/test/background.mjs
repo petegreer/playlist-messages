@@ -272,9 +272,9 @@ try {
   assert.equal((await lookup('see you tonight')).searched, false);
   assert.equal(searches(), beforeSearch + 1);
   const wait = await lookup('blue sky at night', false, 429);
-  assert(wait.searchWaitMs > 0 && wait.searchWaitMs <= 20_000);
+  assert(wait.searchWaitMs > 0 && wait.searchWaitMs <= 5_000);
   assert.equal(searches(), beforeSearch + 1);
-  await db.prepare('UPDATE spotify_search_requests SET at=0').run();
+  await db.prepare('UPDATE spotify_search_requests SET at=?').bind(Date.now() - 5_000).run();
   assert.equal((await lookup('blue sky at night')).exact[0].name, 'Blue Sky at Night');
   assert.equal((await lookup('Blue Sky at Night', true)).searched, false);
   const selection = {type:'add',id:id(),test:true,pid,
