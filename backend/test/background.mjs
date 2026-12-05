@@ -125,6 +125,9 @@ const mf = new Miniflare(convertV4MiniflareOptions({
         const item = track(named ? 'J' : 'K', named ? 'Plain Fixture' : 'Plain Fixture?', Date.now()).item;
         return json({ tracks: { items: [item] } });
       }
+      if (q.includes('focused fixture') && q.includes('example artist')) {
+        return json({ tracks: { items: [track('L','Focused Fixture',Date.now()).item] } });
+      }
       const title = q.includes('blue sky at night') ? 'Blue Sky at Night' :
         q.includes('see you tonight') ? 'See You Tonight Again' : 'See the Sky';
       return json({ tracks: { items: [track('C',title,Date.now()).item] } });
@@ -342,6 +345,31 @@ try {
   const bothTitles = await call('/search/saved','POST',{phrases:['Plain Fixture']});
   assert.deepEqual(bothTitles['plain fixture'].exact.map(track => track.name),['Plain Fixture','Plain Fixture?']);
   assert.equal(searches(),beforeReuse);
+
+  const focused = (phrase, options = {}) => call('/search/phrase','POST',{phrase,discover:true,plainTitle:true,maxQueries:6,...options});
+  const focusedStart = titleLookups.length;
+  const needsArtist = await focused('Focused Fixture');
+  assert.equal(needsArtist.needArtists,true);
+  assert.equal(needsArtist.queriesChecked,0);
+  assert.equal(titleLookups.length,focusedStart);
+  await resetSearchGap();
+  const focusedHit = await focused('Focused Fixture',{artistHints:['Example Artist']});
+  assert.equal(focusedHit.exact[0].name,'Focused Fixture');
+  assert.equal(focusedHit.queriesChecked,1);
+  assert.deepEqual(titleLookups.slice(focusedStart),['track:"focused fixture" artist:"example artist"']);
+  assert.equal((await focused('Focused Fixture')).queriesChecked,0);
+
+  await resetSearchGap();
+  const capped = await focused('Budget Fixture',{maxQueries:1,artistHints:['Example Artist','Second Artist']});
+  assert.equal(capped.queriesChecked,1);
+  assert.equal(capped.searchIncomplete,true);
+  assert.equal(await focused('Budget Fixture',{maxQueries:0}),null);
+
+  await resetSearchGap();
+  const unavailable = await focused('Unavailable Fixture',{artistHints:[],catalogUnavailable:true});
+  assert.equal(unavailable.queriesChecked,1);
+  assert.equal(unavailable.discoveryChecked,false);
+  assert.equal((await focused('Unavailable Fixture')).needArtists,true);
 
   const ordinary = (await call('/state')).items.find(t=>t.name==='Protected song' && t.by===owner);
   const removeTrack = (item,test) => call('/queue','POST',

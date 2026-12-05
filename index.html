@@ -264,7 +264,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, bracketBase, catalogShard, DROPPABLE, hasQuestionMark, trackUri, MAX_PHRASE_WORDS as MAXLEN, MAX_SAVED_SEARCH_KEYS, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v6.9';
+const APP_VERSION = 'v6.10';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -866,8 +866,8 @@ async function catalogTracks(key, bracketed = false) {
   return [...tracks.values()].sort((a, b) => Number(norm(b.artist) === preferred) - Number(norm(a.artist) === preferred));
 }
 
-const MAX_NEW_PHRASES = 6;
-const searchBudget = () => ({ remaining: MAX_NEW_PHRASES, discover: 3, pause: '', unchecked: new Set(), catalogUnavailable: false });
+const MAX_SPOTIFY_QUERIES = 6;
+const searchBudget = () => ({ remaining: MAX_SPOTIFY_QUERIES, discover: 3, pause: '', unchecked: new Set(), catalogUnavailable: false });
 function cachedPhrase(key, discover = false) {
   const result = phraseMemory.get(key);
   if (result?.expiresAt > Date.now() && (!discover || result.exact.length || result.discoveryChecked)) return result;
@@ -944,9 +944,13 @@ async function searchPhrase(phrase, options) {
   if (!result?.needArtists) return result;
   prog(`Checking the song catalog for “${phrase}”…`);
   const artistHints = await discoverArtists(phrase, options.plainTitle);
-  if (artistHints === null) return { ...result, discoveryAttempted: true, catalogUnavailable: true };
-  const refined = await pacedSearch('/search/phrase', { ...payload, artistHints });
-  return { ...refined, searched: result.searched || refined.searched, discoveryAttempted: true };
+  const catalogUnavailable = artistHints === null;
+  const maxQueries = payload.maxQueries - (result.queriesChecked || 0);
+  if (maxQueries <= 0) return { ...result, searchIncomplete: true, discoveryAttempted: true, catalogUnavailable };
+  prog(`Checking Spotify for “${phrase}”…`);
+  const refined = await pacedSearch('/search/phrase', { ...payload, maxQueries, artistHints: artistHints || [], catalogUnavailable });
+  return { ...refined, queriesChecked: (result.queriesChecked || 0) + (refined.queriesChecked || 0),
+    searched: result.searched || refined.searched, discoveryAttempted: true, catalogUnavailable };
 }
 
 async function lookupPhrase(phrase, budget, allowDiscovery = false, plainTitle = false) {
@@ -963,17 +967,19 @@ async function lookupPhrase(phrase, budget, allowDiscovery = false, plainTitle =
   const cached = cachedPhrase(cacheKey, discover);
   if (cached) return cached;
   const cacheOnly = !budget.remaining || !!budget.pause;
-  if (!cacheOnly) prog(`Checking Spotify for “${phrase}”…`);
+  const artist = LIB.get(key)?.artist;
+  if (!cacheOnly && (!discover || artist)) prog(`Checking Spotify for “${phrase}”…`);
   try {
     const result = await searchPhrase(phrase, {
-      artist: LIB.get(key)?.artist, cacheOnly, discover, plainTitle,
+      artist, cacheOnly, discover, plainTitle, maxQueries: budget.remaining,
     });
     if (!result) {
       budget.unchecked.add(key);
       return null;
     }
     budget.unchecked.delete(key);
-    if (result.searched) budget.remaining--;
+    budget.remaining -= result.queriesChecked ?? Number(!!result.searched);
+    if (result.searchIncomplete) budget.unchecked.add(key);
     if (result.discoveryAttempted) budget.discover--;
     if (result.catalogUnavailable) budget.catalogUnavailable = true;
     phraseMemory.set(cacheKey, result);
@@ -1002,7 +1008,7 @@ async function manualSearch(phrase, artist) {
     if (key && key.split(' ').length <= MAXLEN) {
       const discover = key.split(' ').length <= 2;
       prog(`Checking Spotify for “${phrase}”…`);
-      const result = await searchPhrase(phrase, { discover, plainTitle });
+      const result = await searchPhrase(phrase, { discover, plainTitle, maxQueries: 3 });
       phraseMemory.set(plainTitle ? 'plain:' + key : key, result);
       if (discover || result.exact.length || result.suggestions.length) return [...result.exact, ...result.suggestions];
     }
@@ -1322,22 +1328,19 @@ async function exactLocalCombination(words, maxLen) {
   return reading;
 }
 
-async function refineQuestionTitles(segments, budget) {
-  for (const [index, segment] of segments.entries()) {
-    if (segment.kind !== 'exact' || segments[index + 1]?.words[0] === '?' ||
-        segment.opts.some(track => !hasQuestionMark(track.name))) continue;
-    const result = await lookupPhrase(segment.words.join(' '), budget, true, true);
-    if (result?.exact.length) {
-      segment.opts = [...result.exact, ...segment.opts];
-      segment.i = 0;
-      segment.lib = false;
-      segment.learned = false;
-      segment.saved = !result.searched;
-    } else {
-      segment.sugg = segment.opts;
-      segment.opts = [];
-      segment.kind = 'missing';
-    }
+async function refineQuestionTitle(segment, nextWord, budget) {
+  if (segment.kind !== 'exact' || nextWord === '?' || segment.opts.some(track => !hasQuestionMark(track.name))) return;
+  const result = await lookupPhrase(segment.words.join(' '), budget, true, true);
+  if (result?.exact.length) {
+    segment.opts = [...result.exact, ...segment.opts];
+    segment.i = 0;
+    segment.lib = false;
+    segment.learned = false;
+    segment.saved = !result.searched;
+  } else {
+    segment.sugg = segment.opts;
+    segment.opts = [];
+    segment.kind = 'missing';
   }
 }
 
@@ -1346,6 +1349,14 @@ async function match(words, maxLen = MAXLEN) {
   const segs = [];
   let checkedSavedTitles = false;
   let clauseEnd = 0;
+  async function append(parts, start) {
+    for (const part of parts) {
+      start += part.words.length;
+      await refineQuestionTitle(part, words[start], budget);
+      segs.push(part);
+    }
+    return start;
+  }
   for (let start = 0; start < words.length;) {
     if (markTracks.has(words[start])) {
       const mark = words[start++];
@@ -1363,8 +1374,7 @@ async function match(words, maxLen = MAXLEN) {
         exact = await exactLocalCombination(clause, maxLen);
       }
       if (exact) {
-        segs.push(...exact);
-        start = clauseEnd;
+        start = await append(exact, start);
         continue;
       }
     }
@@ -1375,8 +1385,7 @@ async function match(words, maxLen = MAXLEN) {
     }
     const remembered = prefixes.map(rememberedReading).find(Boolean);
     if (remembered) {
-      segs.push(...remembered);
-      start += remembered.reduce((count, segment) => count + segment.words.length, 0);
+      start = await append(remembered, start);
       continue;
     }
 
@@ -1384,8 +1393,7 @@ async function match(words, maxLen = MAXLEN) {
     const knownIndex = known.findIndex(options => options.opts.length);
     if (knownIndex !== -1) {
       const words = prefixes[knownIndex];
-      segs.push({ words, ...known[knownIndex], i: 0, kind: 'exact' });
-      start += words.length;
+      start = await append([{ words, ...known[knownIndex], i: 0, kind: 'exact' }], start);
       continue;
     }
     const expressions = prefixes.filter(piece => {
@@ -1427,12 +1435,10 @@ async function match(words, maxLen = MAXLEN) {
       found = !exactUnchecked && DROPPABLE.has(key) ? { words: [word], opts: [], i: 0, kind: 'dropped' } :
         { words: [word], opts: [], i: 0, kind: 'missing', sugg: cachedPhrase(key)?.suggestions || [] };
     }
-    segs.push(found);
-    start += found.words.length;
+    start = await append([found], start);
   }
-  await refineQuestionTitles(segs, budget);
   const remaining = segs.some(segment => segment.kind === 'missing');
-  const incomplete = !budget.remaining ? 'Reached the limit for new phrases. Tap Search again to check more.' :
+  const incomplete = !budget.remaining ? 'Reached six Spotify queries. Tap Search again to check more.' :
     budget.catalogUnavailable ? 'The song catalog is temporarily unavailable. Tap Search to try again.' : '';
   prog(remaining ? budget.pause || incomplete : '');
   syncQuestionTracks(segs, true);
