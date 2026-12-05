@@ -264,7 +264,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, bracketBase, catalogShard, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v6.4';
+const APP_VERSION = 'v6.5';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -864,10 +864,11 @@ async function catalogTracks(key, bracketed = false) {
 }
 
 const MAX_NEW_PHRASES = 6;
-const searchBudget = () => ({ remaining: MAX_NEW_PHRASES, pause: '', unchecked: new Set() });
-function cachedPhrase(key) {
+const searchBudget = () => ({ remaining: MAX_NEW_PHRASES, discover: true, pause: '', unchecked: new Set() });
+function cachedPhrase(key, discover = false) {
   const result = phraseMemory.get(key);
-  return result?.expiresAt > Date.now() ? result : null;
+  if (result?.expiresAt > Date.now() && (!discover || result.exact.length || result.discoveryChecked)) return result;
+  return null;
 }
 
 async function pacedSearch(path, payload) {
@@ -883,16 +884,17 @@ async function pacedSearch(path, payload) {
   }
 }
 
-async function lookupPhrase(phrase, budget) {
+async function lookupPhrase(phrase, budget, allowDiscovery = false) {
   const key = norm(phrase);
   if (!key || key.split(' ').length > MAXLEN) return null;
   const local = await catalogTracks(key);
   if (local.length) return { exact: local, suggestions: [], searched: false };
-  const cached = cachedPhrase(key);
+  const discover = allowDiscovery && budget.discover && !key.includes(' ');
+  const cached = cachedPhrase(key, discover);
   if (cached) return cached;
   try {
     const result = await pacedSearch('/search/phrase', {
-      phrase, artist: LIB.get(key)?.artist, cacheOnly: !budget.remaining || !!budget.pause,
+      phrase, artist: LIB.get(key)?.artist, cacheOnly: !budget.remaining || !!budget.pause, discover,
     });
     if (!result) {
       budget.unchecked.add(key);
@@ -900,6 +902,7 @@ async function lookupPhrase(phrase, budget) {
     }
     budget.unchecked.delete(key);
     if (result.searched) budget.remaining--;
+    if (result.discoveryAttempted) budget.discover = false;
     phraseMemory.set(key, result);
     return result;
   } catch (e) {
@@ -924,7 +927,8 @@ async function manualSearch(phrase, artist) {
     const local = await catalogTracks(key);
     if (local.length) return local;
     if (key && key.split(' ').length <= MAXLEN) {
-      const result = cachedPhrase(key) || await pacedSearch('/search/phrase', { phrase });
+      const discover = key.split(' ').length <= 2;
+      const result = cachedPhrase(key, discover) || await pacedSearch('/search/phrase', { phrase, discover });
       phraseMemory.set(key, result);
       if (result.exact.length) return [...result.exact, ...result.suggestions];
     }
@@ -1193,7 +1197,7 @@ async function findFor(words, kind, budget) {
   const phrase = words.join(' '), key = norm(phrase);
   if (kind === 'exact') {
     prog(`Looking for a song called “${phrase}”…`);
-    const result = await lookupPhrase(phrase, budget);
+    const result = await lookupPhrase(phrase, budget, true);
     const exact = (result?.exact || []).filter(t => clean(t.name) === key);
     return exact.length ? { words, opts: exact, i: 0, kind, lib: LIB.has(key) } : null;
   }
