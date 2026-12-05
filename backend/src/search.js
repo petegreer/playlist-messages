@@ -2,7 +2,7 @@ import { clean, DAY, DROPPABLE, MAX_PHRASE_WORDS, norm, trackUri } from '../../s
 import { Problem, query, rows } from './db.js';
 import { slim, spotify } from './spotify.js';
 
-const SEARCH_GAP_MS = 20_000;
+const SEARCH_GAP_MS = 5_000;
 const MISS_TTL = 7 * DAY;
 const HIT_TTL = 30 * DAY;
 const MAX_DISCOVERED_ARTISTS = 2;
