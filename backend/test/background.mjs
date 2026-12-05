@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { clean } from '../../shared.js';
+import * as shared from '../../shared.js';
 
+const { clean } = shared;
 assert.equal(clean('Hey (I Miss You)'), 'hey i miss you');
 assert.equal(clean('Thank You - Remastered 2011'), 'thank you');
 assert.equal(clean('See You Soon (Live in Sydney)'), 'see you soon');
@@ -125,8 +127,9 @@ const mf = new Miniflare(convertV4MiniflareOptions({
         const item = track(named ? 'J' : 'K', named ? 'Plain Fixture' : 'Plain Fixture?', Date.now()).item;
         return json({ tracks: { items: [item] } });
       }
-      if (q.includes('focused fixture') && q.includes('example artist')) {
-        return json({ tracks: { items: [track('L','Focused Fixture',Date.now()).item] } });
+      const artistFixture = q.match(/^track:"(focused fixture|a longer fixture|trial[a-g])" artist:"example artist"$/);
+      if (artistFixture) {
+        return json({ tracks: { items: [track('L', artistFixture[1], Date.now()).item] } });
       }
       const title = q.includes('blue sky at night') ? 'Blue Sky at Night' :
         q.includes('see you tonight') ? 'See You Tonight Again' : 'See the Sky';
@@ -298,14 +301,13 @@ try {
 
   const resetSearchGap = () => db.prepare('UPDATE spotify_search_requests SET at=0').run();
   const reckonStart = titleLookups.length;
-  await resetSearchGap();
   assert((await lookup('reckon', false, 429)).searchWaitMs > 0);
   await resetSearchGap();
   assert.deepEqual((await lookup('reckon')).exact, []);
-  // A cached title-only miss requests artist hints without repeating either Spotify search.
+  // A cached title-only miss requests artist hints without repeating the Spotify search.
   assert.equal((await lookup('Reckon', false, 200, true)).needArtists, true);
   assert.equal((await lookup('Reckon', true, 200, true)).needArtists, false);
-  assert.equal(titleLookups.length, reckonStart + 2);
+  assert.equal(titleLookups.length, reckonStart + 1);
   const artists = [null, 'Unavailable Artist', 'Unavailable Artist', 'Adam Craig', 'Another Artist'];
   assert((await lookup('Reckon', false, 429, true, artists)).searchWaitMs > 0);
   await resetSearchGap();
@@ -324,14 +326,12 @@ try {
   assert.equal(saved['see you tonight'].suggestions[0].name,'See You Tonight Again');
   assert.equal(searches(),lookupCount);
   assert.deepEqual(titleLookups.slice(reckonStart), [
-    'track:"reckon"', 'reckon', 'track:"reckon" artist:"unavailable artist"', 'track:"reckon" artist:"adam craig"',
+    'track:"reckon"', 'track:"reckon" artist:"unavailable artist"', 'track:"reckon" artist:"adam craig"',
   ]);
 
   const plain = (body, status = 200) => call('/search/phrase','POST',{phrase:'Plain Fixture',...body},status);
   await resetSearchGap();
   assert.equal((await plain({})).exact[0].name,'Plain Fixture?');
-  assert((await plain({plainTitle:true,discover:true},429)).searchWaitMs > 0);
-  await resetSearchGap();
   const missingPlain = await plain({plainTitle:true,discover:true});
   assert.equal(missingPlain.needArtists,true);
   assert.deepEqual(missingPlain.exact,[]);
@@ -346,30 +346,72 @@ try {
   assert.deepEqual(bothTitles['plain fixture'].exact.map(track => track.name),['Plain Fixture','Plain Fixture?']);
   assert.equal(searches(),beforeReuse);
 
-  const focused = (phrase, options = {}) => call('/search/phrase','POST',{phrase,discover:true,plainTitle:true,maxQueries:6,...options});
+  const focused = (phrase, options = {}) => call('/search/phrase','POST',{phrase,plainTitle:true,...options});
+  await resetSearchGap();
   const focusedStart = titleLookups.length;
   const needsArtist = await focused('Focused Fixture');
   assert.equal(needsArtist.needArtists,true);
-  assert.equal(needsArtist.queriesChecked,0);
-  assert.equal(titleLookups.length,focusedStart);
+  assert.equal(needsArtist.queriesChecked,1);
+  assert.deepEqual(titleLookups.slice(focusedStart),['track:"focused fixture"']);
   await resetSearchGap();
   const focusedHit = await focused('Focused Fixture',{artistHints:['Example Artist']});
-  assert.equal(focusedHit.exact[0].name,'Focused Fixture');
+  assert.equal(focusedHit.exact[0].name,'focused fixture');
   assert.equal(focusedHit.queriesChecked,1);
-  assert.deepEqual(titleLookups.slice(focusedStart),['track:"focused fixture" artist:"example artist"']);
+  assert.deepEqual(titleLookups.slice(focusedStart),['track:"focused fixture"','track:"focused fixture" artist:"example artist"']);
   assert.equal((await focused('Focused Fixture')).queriesChecked,0);
 
   await resetSearchGap();
-  const capped = await focused('Budget Fixture',{maxQueries:1,artistHints:['Example Artist','Second Artist']});
-  assert.equal(capped.queriesChecked,1);
-  assert.equal(capped.searchIncomplete,true);
-  assert.equal(await focused('Budget Fixture',{maxQueries:0}),null);
+  const direct = await focused('Blue Sky at Night');
+  assert.equal(direct.exact[0].name,'Blue Sky at Night');
+  assert.equal(direct.needArtists,false);
 
   await resetSearchGap();
+  assert.equal((await focused('A Longer Fixture')).needArtists,true);
+  await resetSearchGap();
+  assert.equal((await focused('A Longer Fixture',{artistHints:['Example Artist']})).exact[0].name,'a longer fixture');
+
+  await resetSearchGap();
+  assert.equal((await focused('Unavailable Fixture')).needArtists,true);
   const unavailable = await focused('Unavailable Fixture',{artistHints:[],catalogUnavailable:true});
-  assert.equal(unavailable.queriesChecked,1);
+  assert.equal(unavailable.queriesChecked,0);
   assert.equal(unavailable.discoveryChecked,false);
   assert.equal((await focused('Unavailable Fixture')).needArtists,true);
+
+  // Exercise the phone's draft matcher through the real Worker, with both music services mocked.
+  const app = await readFile(join(root, '../index.html'), 'utf8');
+  const matcher = app.slice(app.indexOf('const phraseMemory ='), app.indexOf('/* ---------- readability check'));
+  const appleLookups = [];
+  const matchDraft = runInNewContext(matcher + '\nmatch;', {
+    ...shared, MAXLEN: shared.MAX_PHRASE_WORDS, markTracks: new Map(), syncQuestionTracks() {},
+    state: { learn: {}, phraseSplits: {}, settings: {} }, $: () => ({}), AbortSignal, URL, URLSearchParams,
+    async api(path, method, body) {
+      await resetSearchGap();
+      return call(path, method, body);
+    },
+    async fetch(url) {
+      if (url.startsWith('./catalog/')) return json({});
+      const query = new URL(url);
+      assert.equal(query.origin, 'https://itunes.apple.com');
+      const phrase = query.searchParams.get('term');
+      assert.equal(titleLookups.at(-1), `track:"${phrase}"`);
+      appleLookups.push(phrase);
+      return json({ results: [
+        { trackName: phrase + ' Extra Words', artistName: 'Wrong Artist' },
+        { trackName: phrase, artistName: 'Example Artist' },
+      ] });
+    },
+  });
+  const draft = ['triala','trialb','trialc','triald','triale','trialf','trialg'];
+  const draftStart = titleLookups.length;
+  const draftMatches = await matchDraft(draft);
+  assert.deepEqual(Array.from(draftMatches, segment => [segment.kind, segment.opts[0]?.name]),
+    draft.map(word => ['exact',word]));
+  assert.deepEqual(appleLookups, draft);
+  assert.deepEqual(titleLookups.slice(draftStart), draft.flatMap(word =>
+    [`track:"${word}"`, `track:"${word}" artist:"example artist"`]));
+  await matchDraft(draft);
+  assert.equal(appleLookups.length,draft.length);
+  assert.equal(titleLookups.length,draftStart + 2 * draft.length);
 
   const ordinary = (await call('/state')).items.find(t=>t.name==='Protected song' && t.by===owner);
   const removeTrack = (item,test) => call('/queue','POST',
