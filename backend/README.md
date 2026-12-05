@@ -73,7 +73,7 @@ Weather also checks a locally indexed catalog of 84,706 tracks across 64,877 nor
 
 To rebuild from the source CSV, run `node scripts/build-catalog.mjs path/to/dataset.csv catalog/v1` from the repository root. Change the catalog version in the app and service worker when publishing a replacement snapshot.
 
-Weather stores confirmed track choices and readable phrase splits in D1. A successful exact search is cached for 30 days and a search with no exact title is cached for seven days. Provider errors and rate-limit responses never become misses. Automatic matching checks known readings first, searches up to six new phrases per pass, and saves longer queries for recognized expressions. Manual and automatic Spotify searches share a 12-request budget per 30 seconds and honor Spotify's Retry-After response.
+Weather stores confirmed track choices and readable phrase splits in D1. A successful exact search is cached for 30 days and a search with no exact title is cached for seven days. Provider errors and rate-limit responses never become misses. Automatic matching checks known readings first, searches up to six new phrases per pass, and saves longer queries for recognized expressions. In Change, enter an optional artist to look for an exact title and artist directly in Spotify. Picking an exact result makes it available to the matcher next time. Searches honor Spotify's Retry-After response.
 
 ## Section 5 acceptance on Pete’s Android phone
 
@@ -89,6 +89,6 @@ Complete the tests on the installed PWA. In Settings → Activity, confirm a rec
 | 24-hour rule | Select a playlist with tracks already over 24 hours old. Add a new track and check again after it reaches 24 hours of age. | The old tracks appear as ordinary playlist songs. The new message stays a message after 24 hours. |
 | Watch | Add a public playlist that a collaborator can update, wait for its baseline check, swipe away the app, and have them add a song. | A Weather Update push indicates a playlist change. The in-app Weather Update notice and the push both open the playlist’s silent, scrollable Spotify card. Weather’s sortable track list is available when Spotify grants item access. |
 | Spotify expiry | Use an isolated D1 deployment with a dedicated test session and push subscription. Set the stored token expiry in the past and replace that test session's refresh token with an invalid value in the D1 console. Wait for a scheduled check. | A single Weather Update push opens Settings. Reconnect Spotify and check that a later scheduled run succeeds. |
-| Secrets and version | Review Git and Worker logs. Check Settings → App version and inspect the Cache Storage name. | No secrets or app key in Git or logs. Version is v6.3 and the shell cache is mixtape-v6.3. |
+| Secrets and version | Review Git and Worker logs. Check Settings → App version and inspect the Cache Storage name. | No secrets or app key in Git or logs. Version is v6.4 and the shell cache is mixtape-v6.4. |
 
 Only use live mode after you approve the playlist changes. Turn test mode back on when the live tests are finished.
