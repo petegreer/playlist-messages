@@ -265,7 +265,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5.8';
+const APP_VERSION = 'v5.9';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -578,7 +578,7 @@ function mountWatchTracks(row, panel, watchId, list, order) {
         nextOffset = page.nextOffset;
         if (nextOffset === null || order.value === 'custom') break;
         await new Promise(resolve => setTimeout(resolve, 400));
-      } while (panel.isConnected && row.open && state.view === 'vPlaylists' && order.value !== 'custom');
+      } while (panel.isConnected && !panel.hidden && row.open && state.view === 'vPlaylists' && order.value !== 'custom');
     } catch (e) {
       unavailable = [400, 403, 404].includes(e.status);
       problem = unavailable ? 'Spotify didn’t share the tracks for this playlist.' :
@@ -615,18 +615,60 @@ function playlistTile(id) {
 }
 
 function renderPlaylistPanel(row, playlist) {
-  let panel = row.querySelector('.playlist-panel');
-  if (!row.open && !panel) return;
+  if (!row.open) {
+    row.querySelector('.spotify-playlist')?.remove();
+    return;
+  }
+  let wrapper = row.querySelector('.playlist-panel');
+  if (!wrapper) {
+    wrapper = document.createElement('div');
+    wrapper.className = 'playlist-panel';
+    wrapper.innerHTML = `<div class="playlist-view"><span>Sound off</span>
+      <button class="btn ghost small" type="button">Weather track list</button></div>`;
+    wrapper.querySelector('button').addEventListener('click', () => {
+      const current = playlistTile(playlist.id);
+      if (!current) return;
+      row.dataset.view = row.dataset.view === 'tracks' ? 'spotify' : 'tracks';
+      renderPlaylistPanel(row, current);
+    });
+    row.append(wrapper);
+  }
+
+  const spotify = row.dataset.view !== 'tracks';
+  const button = wrapper.querySelector('.playlist-view button');
+  button.textContent = spotify ? 'Weather track list' : 'Spotify card';
+  let panel = wrapper.querySelector('.playlist-track-panel');
+  if (panel) panel.hidden = spotify;
+
+  const card = wrapper.querySelector('.spotify-playlist');
+  if (spotify) {
+    const snapshot = playlist.primary ? JSON.stringify(state.items.map(keyOf)) : playlist.snap || '';
+    if (card?.dataset.snapshot === snapshot) return;
+    card?.remove();
+    const embed = document.createElement('iframe');
+    embed.className = 'spotify-playlist';
+    embed.title = playlist.name + ' on Spotify · sound off';
+    embed.dataset.snapshot = snapshot;
+    // Spotify renders the track list in HTML. Its preview player requires JavaScript.
+    embed.setAttribute('sandbox', '');
+    embed.allow = "autoplay 'none'; encrypted-media 'none'";
+    embed.referrerPolicy = 'no-referrer';
+    embed.loading = 'lazy';
+    embed.src = 'https://open.spotify.com/embed/playlist/' + playlist.id;
+    wrapper.append(embed);
+    return;
+  }
+  card?.remove();
+
   const items = playlist.primary ? state.items.filter(t => !isTest() || !t.hiddenInTest) : null;
   const signature = JSON.stringify(items || [playlist.snap, playlist.total]);
   if (panel?.dataset.signature === signature) return;
   const scrollTop = panel?.querySelector('.playlist-tracks')?.scrollTop ?? 0;
   panel?.remove();
-  if (!row.open) return;
   panel = document.createElement('div');
-  panel.className = 'playlist-panel';
+  panel.className = 'playlist-track-panel';
   panel.dataset.signature = signature;
-  row.append(panel);
+  wrapper.append(panel);
   const sortLabel = document.createElement('label');
   sortLabel.className = 'playlist-sort';
   sortLabel.innerHTML = `<span>Order</span><select aria-label="${esc(playlist.name)} track order">
@@ -682,9 +724,9 @@ function renderPlaylistTiles() {
       row.append(summary);
       row.addEventListener('toggle', () => {
         const current = playlistTile(id);
-        if (!row.open || !current) return;
+        if (!current) return;
         renderPlaylistPanel(row, current);
-        if (current.fresh) {
+        if (row.open && current.fresh) {
           api('/watch/' + id + '/seen', 'POST').then(() => {
             const viewed = state.watch.find(w => w.id === id);
             if (viewed?.snap === current.snap) viewed.fresh = '';
