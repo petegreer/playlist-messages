@@ -15,6 +15,12 @@ export const clean = name => norm(String(name || '')
   .replace(/\s+-\s+(?:(?:\d{4}\s+)?remaster(?:ed)?\b|live\b|radio edit\b|(?:album|single|acoustic|demo|mono|stereo) version\b).*$/i, '')
   .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, ''));
 
+export function catalogShard(phrase) {
+  let hash = 0;
+  for (const char of phrase) hash = Math.imul(hash, 31) + char.codePointAt(0);
+  return (hash & 63).toString(16).padStart(2, '0');
+}
+
 export const keyOf = t => t.key || t.uri + '|' + t.at;
 export const trackUri = uri => /^spotify:track:[A-Za-z0-9]{22}$/.test(uri || '');
 

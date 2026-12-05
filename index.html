@@ -264,8 +264,8 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 
 <link rel="stylesheet" href="material.css">
 <script type="module">
-import { norm, clean, keyOf, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5.9';
+import { norm, clean, keyOf, catalogShard, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
+const APP_VERSION = 'v6.0';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -305,6 +305,7 @@ async function api(path, method = 'GET', data, connection = link) {
   if (!response.ok) {
     const e = new Error(result.error || 'Worker returned HTTP ' + response.status);
     e.status = response.status;
+    e.searchWaitMs = result.searchWaitMs;
     throw e;
   }
   return result;
@@ -776,7 +777,7 @@ function renderPending() {
   pendingContent = signature;
   const el = $('#pending');
   el.classList.toggle('hide', !active.length || state.view !== 'vInbox');
-  el.innerHTML = active.map(o => `<div class="prow"><div><b>${esc(o.label)}</b><small data-due="${o.due}" data-test="${o.test}" data-status="${o.status}"></small></div>
+  el.innerHTML = active.map(o => `<div class="prow"><div><b>${esc(o.label)}</b><small data-due="${o.due}" data-test="${o.test}" data-status="${o.status}">${o.pace && o.status === 'running' ? `Sending · ${o.pace.sent}/${o.tracks.length} songs` : ''}</small></div>
     ${o.status === 'pending' ? `<button class="chip" data-id="${esc(o.id)}" data-action="now">Do it now</button><button class="chip" data-id="${esc(o.id)}" data-action="cancel">Cancel</button>` : ''}</div>`).join('');
   renderPendingTimes();
 }
@@ -784,6 +785,7 @@ function renderPendingTimes() {
   document.querySelectorAll('#pending [data-due]').forEach(s => {
     const delay = (+s.dataset.due - Date.now()) / 1000;
     const status = s.dataset.status;
+    if (status === 'running' && s.textContent.startsWith('Sending · ')) return;
     s.textContent = (s.dataset.test === 'true' ? 'Test · ' : '') + (status === 'verifying' ? 'Checking' :
       status === 'running' ? 'Running' : delay > 0 ? 'in ' + fmtSecs(delay) : 'Waiting for background check');
   });
@@ -820,6 +822,24 @@ async function refresh() {
 
 /* ---------- song finding ---------- */
 const phraseMemory = new Map();
+const catalog = new Map();
+async function catalogTracks(key) {
+  if (!key || key.split(' ').length > MAXLEN) return [];
+  const shard = catalogShard(key);
+  if (!catalog.has(shard)) {
+    catalog.set(shard, fetch('./catalog/v1/' + shard + '.json', { redirect: 'error' })
+      .then(response => response.ok ? response.json() : null)
+      .catch(() => null));
+  }
+  const entries = await catalog.get(shard);
+  const tracks = Object.hasOwn(entries || {}, key) ? entries[key] : [];
+  const preferred = norm(LIB.get(key)?.artist);
+  return tracks.map(([id, name, artist, album, ms, explicit]) => ({
+    id, uri: 'spotify:track:' + id, name, artist, album, ms, explicit: !!explicit,
+  })).filter(t => trackUri(t.uri) && clean(t.name) === key)
+    .sort((a, b) => Number(norm(b.artist) === preferred) - Number(norm(a.artist) === preferred));
+}
+
 const MAX_NEW_PHRASES = 6;
 const searchBudget = () => ({ remaining: MAX_NEW_PHRASES, pause: '' });
 function cachedPhrase(key) {
@@ -827,13 +847,28 @@ function cachedPhrase(key) {
   return result?.expiresAt > Date.now() ? result : null;
 }
 
+async function pacedSearch(path, payload) {
+  for (;;) {
+    try {
+      return await api(path, 'POST', payload);
+    } catch (error) {
+      const wait = error.searchWaitMs;
+      if (error.status !== 429 || !Number.isFinite(wait) || wait <= 0 || wait > 20_000) throw error;
+      prog(`Next Spotify search in ${Math.ceil(wait / 1000)} s…`);
+      await new Promise(resolve => setTimeout(resolve, wait + 50));
+    }
+  }
+}
+
 async function lookupPhrase(phrase, budget) {
   const key = norm(phrase);
   if (!key || key.split(' ').length > MAXLEN) return null;
+  const local = await catalogTracks(key);
+  if (local.length) return { exact: local, suggestions: [], searched: false };
   const cached = cachedPhrase(key);
   if (cached) return cached;
   try {
-    const result = await api('/search/phrase', 'POST', {
+    const result = await pacedSearch('/search/phrase', {
       phrase, artist: LIB.get(key)?.artist, cacheOnly: !budget.remaining || !!budget.pause,
     });
     if (!result) return null;
@@ -848,7 +883,10 @@ async function lookupPhrase(phrase, budget) {
 }
 
 async function manualSearch(phrase) {
-  const tracks = await api('/search', 'POST', { phrase });
+  const local = await catalogTracks(norm(phrase));
+  if (local.length) return local;
+  const tracks = await pacedSearch('/search', { phrase });
+  prog('');
   return [...new Map(tracks.map(track => [track.uri, track])).values()]
     .sort((a, b) => Number(clean(b.name) === norm(phrase)) - Number(clean(a.name) === norm(phrase)));
 }
@@ -1142,6 +1180,14 @@ async function match(words, maxLen = MAXLEN) {
       continue;
     }
 
+    const local = await Promise.all(prefixes.map(piece => catalogTracks(norm(piece.join(' ')))));
+    const catalogIndex = local.findIndex(tracks => tracks.length);
+    if (catalogIndex !== -1) {
+      const words = prefixes[catalogIndex];
+      segs.push({ words, opts: local[catalogIndex], i: 0, kind: 'exact', lib: true });
+      start += words.length;
+      continue;
+    }
     const candidates = prefixes.filter(piece => searchable(norm(piece.join(' '))));
     let found = null;
     for (const kind of readableKinds) {

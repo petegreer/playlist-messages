@@ -74,16 +74,21 @@ label { font-weight: 500; color: var(--accent); }
 }
 #vInbox { padding-inline: 16px; }
 #vInbox .day { font-size: 12px; }
-.msg, .msg.me { margin: 0; max-width: none; display: block; }
+.msg { display: flex; flex-direction: column; align-items: flex-start; max-width: none; margin: 8px 0; }
+.msg.me { align-items: flex-end; }
 .bub, .me .bub, .me .bub.test {
   display: block;
-  width: 100%;
+  width: fit-content;
+  max-width: min(90%, 540px);
   padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--panel2);
-  border-radius: 0;
-  background: transparent;
+  border-radius: 18px 18px 18px 5px;
+  background: var(--panel);
   color: var(--ink);
+}
+.me .bub, .me .bub.test {
+  border-radius: 18px 18px 5px 18px;
+  background: var(--accent-container);
 }
 .bub.new { box-shadow: none; }
 .bub.new::after { display: none; }
@@ -93,13 +98,13 @@ label { font-weight: 500; color: var(--accent); }
   align-items: center;
   gap: 10px;
   min-height: 52px;
-  padding: 7px 4px;
-  border-radius: 8px;
+  padding: 8px 10px;
+  border-radius: inherit;
   list-style: none;
   cursor: pointer;
 }
 .message-summary::-webkit-details-marker, .playlist-tile-summary::-webkit-details-marker { display: none; }
-.message-summary:hover, .bub[open] > .message-summary { background: var(--panel); }
+.message-summary:hover, .bub[open] > .message-summary { background: #1b202609; }
 .message-summary::after, .playlist-tile-summary::after {
   content: "";
   justify-self: center;
@@ -113,13 +118,13 @@ label { font-weight: 500; color: var(--accent); }
 .bub .say, .me .bub .say { font: 500 15px/1.3 Roboto, system-ui, sans-serif; color: var(--ink); }
 .bub.new .say { color: var(--accent); }
 .bub .meta { margin-top: 3px; opacity: 1; color: var(--mute); }
-.bub.gone .message-summary { background: color-mix(in srgb, var(--panel) 65%, transparent); }
+.msg .bub.gone { background: var(--panel2); }
 .bub.gone .say, .bub.gone .playlist-track strong, .playlist-row.removed .playlist-track strong { color: var(--mute); }
 .bub.gone .playlist-track-art, .playlist-row.removed .playlist-track-art { filter: grayscale(.85); opacity: .8; }
 .bub.gone .message-summary::after { border-color: var(--mute); }
 .message-deleted { font-weight: 700; }
-.bub .mact, .bub .note { margin: 8px 4px; }
-.bub .playlist-tracks { margin: 0 4px 4px; }
+.bub .mact, .bub .note { margin: 8px 10px; }
+.bub .playlist-tracks { margin: 0 8px 6px; }
 #reads { font: 500 26px/1.18 Roboto, system-ui, sans-serif; color: var(--ink); }
 .check.ok { background: #def4e8; color: var(--ok); border: 1px solid var(--ok); }
 .check.bad { background: var(--error-container); color: #741e16; border: 1px solid var(--error); }

@@ -16,6 +16,7 @@ const start = Date.now();
 let playlist = [track('A', 'Protected song', start - 25 * 3600_000)];
 let primaryCover = 'https://i.scdn.co/image/primary', watchCover = 'https://i.scdn.co/image/watch';
 let snapshot = 1, watchVersion = 1, watchTotal = 10, mutations = [], fcm = [], requests = [];
+const addTimes = [];
 let refreshFailure = false, brokenWrite = false, badVerify = false, expiredSub = false;
 const vapid = crypto.createECDH('prime256v1');
 vapid.generateKeys();
@@ -33,6 +34,7 @@ execFileSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'deploy
 
 const mf = new Miniflare(convertV4MiniflareOptions({
   modules: true, script: (await readFile(join(output, 'index.js'), 'utf8')).replace(/^\/\/# sourceMappingURL=.*$/m, ''), compatibilityDate: '2026-12-03', compatibilityFlags: ['fetch_redirect_error'],
+  durableObjects: { SEND_CLOCK: { className: 'SendClock', useSQLite: true } },
   d1Databases: ['DB'], bindings: {
     SETUP_KEY_HASH: setupHash, SPOTIFY_CLIENT_ID: 'public-client-id',
     VAPID_PUBLIC_KEY: vapid.getPublicKey().toString('base64url'),
@@ -66,7 +68,10 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       const d = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
       d.setAuthTag(raw.subarray(-16));
       const plaintext = Buffer.concat([d.update(raw.subarray(86,-16)), d.final()]);
-      fcm.push(JSON.parse(plaintext.subarray(0,plaintext.lastIndexOf(2)).toString()));
+      const update = JSON.parse(plaintext.subarray(0,plaintext.lastIndexOf(2)).toString());
+      assert.equal(update.title,'Weather Update');
+      assert.equal(update.body,undefined);
+      fcm.push(update);
       return new Response(null, { status: 201 });
     }
     if (url.pathname === '/v1/me') return json({ id: owner, display_name: 'Pete' });
@@ -86,7 +91,10 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       mutations.push([req.method, body]);
       if (req.method === 'POST') {
         snapshot++;
-        for (const u of body.uris) playlist.push(track(u.at(-1), u.at(-1) === 'B' ? 'Tonight' : 'See You', Date.now()));
+        addTimes.push(Date.now());
+        assert.equal(body.uris.length,1);
+        const u = body.uris[0];
+        playlist.splice(body.position,0,track(u.at(-1),u.at(-1)==='B'?'Tonight':'See You',Date.now()));
         if (brokenWrite) return json({}, { status: 503 });
         if (badVerify) playlist.reverse();
         return json({ snapshot_id: String(snapshot) });
@@ -164,8 +172,6 @@ try {
   playlist.push(track('A','Protected song',start-5000,friend),track('D','Sunshine',start-3000,friend));
   snapshot++;
   await tick();
-  assert.deepEqual(fcm.at(-1).title,'Friend sent a message');
-  assert.equal(fcm.at(-1).body,'Protected song · Sunshine');
   const message = (await call('/state')).messages.at(-1);
   assert.equal(fcm.at(-1).route.message,message.key);
   let test = await send(id(), true);
@@ -175,7 +181,7 @@ try {
   assert.equal((await call('/state')).queue.find(o=>o.id===test.id).status,'pending');
   await db.prepare("UPDATE queue SET due=? WHERE id=?").bind(Date.now()-1,test.id).run();
   await tick();
-  assert.equal(fcm.at(-1).title,'Message checked');
+  assert.equal(fcm.at(-1).tag,'queue-' + test.id);
   assert.equal((await call('/state')).queue.find(o=>o.id===test.id).check,'checked');
   assert.equal(mutations.length,0);
   let cancelled = await send(id(), true);
@@ -186,7 +192,7 @@ try {
   watchVersion++; watchTotal+=2;
   await db.prepare('UPDATE watch SET next_check=0').run();
   await tick();
-  assert.equal(fcm.at(-1).title,'Road Trip: 2 new songs');
+  assert.equal(fcm.at(-1).route.watch,watchId);
   assert.equal((await call('/state')).watch[0].coverUrl, watchCover);
   assert.equal((await call('/state')).plCover, primaryCover);
   watchCover += '-updated';
@@ -239,6 +245,10 @@ try {
   assert.equal(searches(), beforeSearch + 1);
   assert.equal((await lookup('see you tonight')).searched, false);
   assert.equal(searches(), beforeSearch + 1);
+  const wait = await lookup('blue sky at night', false, 429);
+  assert(wait.searchWaitMs > 0 && wait.searchWaitMs <= 20_000);
+  assert.equal(searches(), beforeSearch + 1);
+  await db.prepare('UPDATE spotify_search_requests SET at=0').run();
   assert.equal((await lookup('blue sky at night')).exact[0].name, 'Blue Sky at Night');
   assert.equal((await lookup('Blue Sky at Night', true)).searched, false);
   const selection = {type:'add',id:id(),test:true,pid,
@@ -252,16 +262,17 @@ try {
     {phrase:'see you',dropped:false}, {phrase:'tonight',dropped:false},
   ]);
   await call('/queue/' + selection.id + '/cancel','POST');
-  await lookup('provider busy', false, 429);
+  await db.prepare('DELETE FROM spotify_search_requests').run();
+  assert.equal((await lookup('provider busy', false, 429)).searchWaitMs,undefined);
   assert.equal(await lookup('provider busy', true), null);
   await db.prepare("DELETE FROM kv WHERE k='spotifyRetryAt'").run();
   await db.prepare('DELETE FROM spotify_search_requests').run();
   const startBurst = searches();
-  for (let i=0; i<12; i++) await call('/search','POST',{phrase:'manual search '+i});
-  await call('/search','POST',{phrase:'too many searches'},429);
-  assert.equal(searches(),startBurst+12);
+  await call('/search','POST',{phrase:'manual search'});
+  assert((await call('/search','POST',{phrase:'too soon'},429)).searchWaitMs > 0);
+  assert.equal(searches(),startBurst+1);
   assert.equal((await lookup('see you tonight')).searched,false);
-  assert.equal(searches(),startBurst+12);
+  assert.equal(searches(),startBurst+1);
 
   const ordinary = (await call('/state')).items.find(t=>t.name==='Protected song' && t.by===owner);
   const removeTrack = (item,test) => call('/queue','POST',
@@ -280,8 +291,23 @@ try {
   await db.prepare('UPDATE queue SET due=0 WHERE id=?').bind(live.id).run();
   await tick();
   assert.equal(mutations.length,1);
-  assert.deepEqual(mutations[0][1].uris,[uri('C'),uri('B')]);
+  assert.deepEqual(mutations[0][1].uris,[uri('C')]);
+  assert.equal((await call('/state')).queue.find(o=>o.id===live.id).pace.sent,1);
+  playlist.push(track('E','Added afterward',Date.now(),friend));
+  snapshot++;
+  await tick();
+  assert.equal(mutations.length,1);
+  // The second track must be written by the alarm without another Worker tick or phone request.
+  const alarmDeadline = Date.now() + 16_000;
+  while (mutations.length < 2 && Date.now() < alarmDeadline) await new Promise(resolve => setTimeout(resolve,100));
+  assert.deepEqual(mutations[1]?.[1].uris,[uri('B')]);
+  const spacing = addTimes[1] - addTimes[0];
+  assert(spacing >= 11_950 && spacing <= 16_000, 'Unexpected pause between songs: ' + spacing + 'ms');
+  while (Date.now() < alarmDeadline && (await call('/state')).queue.find(o=>o.id===live.id).status !== 'done') {
+    await new Promise(resolve => setTimeout(resolve,100));
+  }
   assert.equal((await call('/state')).queue.find(o=>o.id===live.id).check,'checked');
+  assert.deepEqual(playlist.slice(-3).map(t=>t.item.uri),[uri('C'),uri('B'),uri('E')]);
   const del = await call('/queue','POST',{ id:id(), type:'del', pid, key:message.key, test:false },201);
   await db.prepare('UPDATE queue SET due=0 WHERE id=?').bind(del.id).run();
   await tick();
@@ -306,8 +332,9 @@ try {
   await tick();
   assert.equal(mutations.length,beforeHeld);
   assert.match((await call('/state')).queue.find(o=>o.id===held.id).check,/All copies were kept/);
+  await db.prepare("DELETE FROM kv WHERE k='nextSpotifyAddAt'").run();
   brokenWrite = true;
-  const uncertain = await send(id(),false);
+  const uncertain = await send(id(),false,'CB');
   await db.prepare('UPDATE queue SET due=0 WHERE id=?').bind(uncertain.id).run();
   await tick();
   const afterUncertain = mutations.length;
@@ -315,11 +342,12 @@ try {
   assert.equal(mutations.length,afterUncertain);
   assert.equal((await call('/state')).queue.find(o=>o.id===uncertain.id).status,'failed');
   brokenWrite = false;
+  await db.prepare("DELETE FROM kv WHERE k='nextSpotifyAddAt'").run();
   badVerify = true;
   const bad = await send(id(),false,'B');
   await db.prepare('UPDATE queue SET due=0 WHERE id=?').bind(bad.id).run();
   await tick();
-  assert.match((await call('/state')).queue.find(o=>o.id===bad.id).check,/did not match/);
+  assert.match((await call('/state')).queue.find(o=>o.id===bad.id).check,/did not show the sent songs in order/);
   await call('/settings','POST',{testMode:true});
   const outsideChanges = mutations.length;
   const earlier = Date.now() - 60_000;
@@ -367,7 +395,7 @@ try {
   refreshFailure=true;
   await db.prepare("UPDATE kv SET v=json_set(v,'$.expires',0) WHERE k='tokens'").run();
   await tick();
-  assert.equal(fcm.at(-1).title,'Sign in again');
+  assert.equal(fcm.at(-1).tag,'spotify-sign-in');
   const count = fcm.length;
   await tick();
   assert.equal(fcm.length,count);

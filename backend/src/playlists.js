@@ -127,13 +127,9 @@ export async function syncPlaylist(db, api, settings, me, assertLease) {
     WHERE i.pid=? AND i.json->>'recent'=1 AND NOT EXISTS (SELECT 1 FROM msg_keys m WHERE m.pid=i.pid AND m.key=i.key)
     ORDER BY i.pos`, pid) : [];
   const removed = existing ? await removedMessages(db, pid, before.snap) : [];
-  const notifications = group(recent.map(row => JSON.parse(row.json))).filter(m => m.by && m.by !== me.id).map(message => {
-    const name = settings.friendName || 'Friend';
-    return outbox(db, crypto.randomUUID(), {
-      title: name + ' sent a message', body: message.tracks.map(t => t.name).join(' · '),
-      route: { view: 'messages', pid, message: message.key },
-    });
-  });
+  const notifications = group(recent.map(row => JSON.parse(row.json)))
+    .filter(m => m.by && m.by !== me.id)
+    .map(message => outbox(db, crypto.randomUUID(), { route: { view: 'messages', pid, message: message.key } }));
   await db.batch([
     ...(removed.length ? [query(db, `INSERT OR IGNORE INTO archive (id,pid,json,test)
       SELECT value->>'id',?,json_remove(value,'$.id'),0 FROM json_each(?)`, pid, JSON.stringify(removed))] : []),
@@ -190,8 +186,7 @@ export async function checkWatches(db, api, { minutes, checkAt, force }) {
           fresh=CASE WHEN ?<>'' THEN ? ELSE fresh END, changed_at=CASE WHEN ?<>'' THEN ? ELSE changed_at END WHERE id=?`,
           p.name, p.owner, p.snap, p.total, next, p.coverUrl, fresh, fresh, fresh, now, old.id),
         ...(fresh ? [outbox(db, crypto.randomUUID(), {
-          title: diff === null ? p.name + ' updated' : p.name + ': ' + fresh,
-          body: p.owner, route: { watch: old.id }, tag: 'watch-' + old.id,
+          route: { watch: old.id }, tag: 'watch-' + old.id,
         })] : []),
       ]);
     } catch (e) {

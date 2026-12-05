@@ -1,11 +1,12 @@
 import { group, keyOf, trackUri } from '../../shared.js';
-import { log, outbox, Problem, query, rows } from './db.js';
+import { log, outbox, Problem, query, read, rows, save } from './db.js';
 import { mirror, syncPlaylist } from './playlists.js';
 import { fallbackStatus } from './spotify.js';
 import { rememberReading } from './search.js';
 
 export const unpack = row => ({ ...JSON.parse(row.json), id: row.id, type: row.type, pid: row.pid, due: row.due,
   status: row.status, test: !!row.test, check: row.check_result });
+const TRACK_INTERVAL_MS = 12_000;
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const trackIdentity = t => JSON.stringify([keyOf(t), t.by]);
 
@@ -127,8 +128,6 @@ export async function enqueue(db, settings, me, input) {
 
 async function finish(db, op, check, extras = []) {
   const ok = check === 'checked';
-  const title = ok ? (op.type === 'add' ? 'Message checked' : 'Delete checked') :
-    (op.type === 'add' ? 'Send needs attention' : 'Delete needs attention');
   const message = op.type === 'add' ? op.sentKeys?.[0] : op.key;
   await db.batch([
     ...extras,
@@ -140,7 +139,7 @@ async function finish(db, op, check, extras = []) {
       ok ? 'done' : 'failed', check, JSON.stringify(op), Date.now(), op.id),
     log(db, op.label.split(' “')[0] + ': ' + (ok ? 'checked' : check) +
       (op.test ? '. Test mode, zero Spotify writes.' : '.'), ok ? 'info' : 'warn'),
-    outbox(db, 'queue-' + op.id, { title, body: ok ? (op.test ? op.label + ' · Test mode' : op.label) : check,
+    outbox(db, 'queue-' + op.id, {
       route: { view: 'messages', pid: op.pid, message }, tag: 'queue-' + op.id }),
   ]);
 }
@@ -199,24 +198,48 @@ function planDelete(op, items) {
   op.kept = [...new Set(op.tracks.filter(t => outside.has(t.uri) || !trackUri(t.uri)).map(t => t.name))];
 }
 
-async function mutate(api, op, assertLease) {
+async function playlistWrite(api, op, assertLease, uris, position) {
   const adding = op.type === 'add';
-  const list = adding ? op.uris : op.removing;
-  for (let i = 0; i < list.length; i += 100) {
-    const part = list.slice(i, i + 100);
-    const method = adding ? 'POST' : 'DELETE';
-    const tracks = part.map(uri => ({ uri }));
-    let response;
-    try {
-      response = await api(`/playlists/${op.pid}/items`, { method, assertLease,
-        body: adding ? { uris: part } : { items: tracks, snapshot_id: op.writeSnap } });
-    } catch (e) {
-      if (!fallbackStatus(e) || e.message === 'Spotify writes are disabled') throw e;
-      response = await api(`/playlists/${op.pid}/tracks`, { method, assertLease,
-        body: adding ? { uris: part } : { tracks, snapshot_id: op.writeSnap } });
-    }
-    if (!adding && response.snapshot_id) op.writeSnap = response.snapshot_id;
+  const method = adding ? 'POST' : 'DELETE';
+  const tracks = uris.map(uri => ({ uri }));
+  const request = (endpoint, field) => api(`/playlists/${op.pid}/${endpoint}`, {
+    method, assertLease, body: adding ? { uris, position } : { [field]: tracks, snapshot_id: op.writeSnap },
+  });
+  try {
+    return await request('items', 'items');
+  } catch (e) {
+    if (!fallbackStatus(e) || e.message === 'Spotify writes are disabled') throw e;
+    return request('tracks', 'tracks');
   }
+}
+
+async function sendTrack(db, api, op, settings, me, assertLease, wake) {
+  const pace = op.pace;
+  await assertLease();
+  pace.inFlight = true;
+  await db.batch([
+    query(db, 'UPDATE queue SET json=?,updated=? WHERE id=?', JSON.stringify(op), Date.now(), op.id),
+    save(db, 'nextSpotifyAddAt', Date.now() + TRACK_INTERVAL_MS),
+  ]);
+  try {
+    await playlistWrite(api, op, assertLease, [op.uris[pace.sent]], pace.position + pace.sent);
+    pace.sent++;
+  } catch (e) {
+    op.writeProblem = e.message + '. Review Spotify before trying again.';
+  }
+  pace.inFlight = false;
+  pace.at = Date.now() + TRACK_INTERVAL_MS;
+  const more = !op.writeProblem && pace.sent < op.uris.length;
+  await db.batch([
+    query(db, 'UPDATE queue SET status=?,json=?,updated=? WHERE id=?',
+      more ? 'running' : 'verifying', JSON.stringify(op), Date.now(), op.id),
+    save(db, 'nextSpotifyAddAt', pace.at),
+  ]);
+  if (more) {
+    wake(pace.at);
+    return false;
+  }
+  return verify(db, api, op, settings, me, assertLease);
 }
 
 async function verify(db, api, op, settings, me, assertLease) {
@@ -225,10 +248,10 @@ async function verify(db, api, op, settings, me, assertLease) {
   const items = await mirror(db, op.pid);
   let check = 'checked', extras = [];
   if (op.type === 'add') {
-    const tail = items.slice(-op.uris.length);
-    if (synced.snap === op.beforeSnap || !same(tail.map(t => t.uri), op.uris) || tail.some(t => t.by && t.by !== me.id)) {
-      check = 'The playlist tail did not match the sent songs in order';
-    } else op.sentKeys = tail.map(keyOf);
+    const added = op.pace ? items.slice(op.pace.position, op.pace.position + op.uris.length) : items.slice(-op.uris.length);
+    if (synced.snap === op.beforeSnap || !same(added.map(t => t.uri), op.uris) || added.some(t => t.by && t.by !== me.id)) {
+      check = 'The playlist did not show the sent songs in order';
+    } else op.sentKeys = added.map(keyOf);
   } else {
     const present = new Map();
     for (const t of items) if (t.uri) present.set(t.uri, (present.get(t.uri) || 0) + 1);
@@ -247,7 +270,7 @@ async function verify(db, api, op, settings, me, assertLease) {
   return true;
 }
 
-export async function runQueue(db, api, settings, me, assertLease) {
+export async function runQueue(db, api, settings, me, assertLease, wake) {
   const tests = await rows(db, `SELECT * FROM queue WHERE test=1 AND
     (status='running' OR (status='pending' AND due<=?)) ORDER BY due LIMIT 3`, Date.now());
   for (const test of tests) {
@@ -259,17 +282,33 @@ export async function runQueue(db, api, settings, me, assertLease) {
 
   if (!me) return;
   for (let i = 0; i < 2 && api.remaining() >= 22; i++) {
-    const ready = await runLive(db, api, settings, me, assertLease);
+    const ready = await runLive(db, api, settings, me, assertLease, wake);
     if (!ready) break;
   }
 }
 
-async function runLive(db, api, settings, me, assertLease) {
+async function runLive(db, api, settings, me, assertLease, wake) {
   const current = await query(db, `SELECT * FROM queue WHERE status IN ('running','verifying') AND test=0
     ORDER BY updated LIMIT 1`).first();
   if (current) {
     const op = unpack(current);
-    if (op.status === 'running') op.writeProblem = 'The previous write was interrupted. Check the playlist before sending again.';
+    if (op.status === 'running') {
+      if (op.pace && !op.pace.inFlight) {
+        if (settings.testMode === false) {
+          if (op.pace.at > Date.now()) {
+            wake(op.pace.at);
+            return false;
+          }
+          return sendTrack(db, api, op, settings, me, assertLease, wake);
+        }
+        op.writeProblem = 'Test mode switched on. Remaining songs were not sent.';
+      } else {
+        op.writeProblem = 'The previous write was interrupted. Check the playlist before sending again.';
+      }
+      await assertLease();
+      await query(db, "UPDATE queue SET status='verifying',json=?,updated=? WHERE id=?",
+        JSON.stringify(op), Date.now(), op.id).run();
+    }
     try {
       return await verify(db, api, op, settings, me, assertLease);
     } catch (e) {
@@ -282,7 +321,11 @@ async function runLive(db, api, settings, me, assertLease) {
   }
   const next = await query(db, `SELECT * FROM queue WHERE test=0 AND status='pending' AND due<=?
     ORDER BY due LIMIT 1`, Date.now()).first();
-  if (!next || !me) return;
+  if (!next) {
+    const due = await query(db, "SELECT min(due) AS due FROM queue WHERE status='pending' AND test=0 AND type='add'").first('due');
+    if (due !== null) wake(due);
+    return;
+  }
   const op = unpack(next);
   if (settings.testMode !== false) {
     await finish(db, op, 'Live action blocked while test mode is on');
@@ -292,17 +335,33 @@ async function runLive(db, api, settings, me, assertLease) {
     await finish(db, op, 'Shared playlist changed before the delete');
     return;
   }
+  if (op.type === 'add') {
+    const at = await read(db, 'nextSpotifyAddAt', 0);
+    if (at > Date.now()) {
+      wake(at);
+      return false;
+    }
+  }
   const synced = await syncPlaylist(db, api, { ...settings, pid: op.pid }, me, assertLease);
   if (!synced.ready) return;
   op.beforeSnap = synced.snap;
   op.writeSnap = synced.snap;
-  if (op.type === 'del') planDelete(op, await mirror(db, op.pid));
+  if (op.type === 'del') {
+    planDelete(op, await mirror(db, op.pid));
+  } else {
+    const position = await query(db, 'SELECT coalesce(max(pos)+1,0) AS position FROM items WHERE pid=?', op.pid).first('position');
+    op.pace = { sent: 0, position, at: Date.now(), inFlight: false };
+  }
   await assertLease();
   const claimed = await query(db, `UPDATE queue SET status='running',json=?,updated=?
     WHERE id=? AND status='pending' RETURNING id`, JSON.stringify(op), Date.now(), op.id).first();
   if (!claimed) return;
+  if (op.type === 'add') return sendTrack(db, api, op, settings, me, assertLease, wake);
   try {
-    await mutate(api, op, assertLease);
+    for (let i = 0; i < op.removing.length; i += 100) {
+      const response = await playlistWrite(api, op, assertLease, op.removing.slice(i, i + 100));
+      if (response.snapshot_id) op.writeSnap = response.snapshot_id;
+    }
   } catch (e) {
     op.writeProblem = e.message + '. Review Spotify before trying again.';
   }

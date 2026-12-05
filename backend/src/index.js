@@ -1,3 +1,4 @@
+import { DurableObject } from 'cloudflare:workers';
 import { CHECK_INTERVALS, DAY, DEFAULT_CHECKS, norm } from '../../shared.js';
 import { log, outbox, Problem, query, read, rows, save, withLease } from './db.js';
 import { addWatch, checkWatches, nextCheckAt, playlistId, spotifyPlaylists, syncPlaylist, watchTracks } from './playlists.js';
@@ -151,8 +152,25 @@ async function migrate(db, data) {
   await db.batch(batch);
 }
 
-async function maintenance(env, { cron = false, force = false, checkAt = Date.now() } = {}) {
+const armSend = (env, at) => env.SEND_CLOCK.getByName('weather').arm(at);
+
+export class SendClock extends DurableObject {
+  async arm(at) {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const current = await this.ctx.storage.getAlarm();
+      if (current === null || at < current) await this.ctx.storage.setAlarm(at);
+    });
+  }
+
+  async alarm() {
+    await maintenance(this.env, { rearm: at => this.arm(at) });
+  }
+}
+
+async function maintenance(env, { cron = false, force = false, checkAt = Date.now(), rearm } = {}) {
   const db = env.DB;
+  let nextWake = Infinity;
+  const wake = at => { nextWake = Math.min(nextWake, at); };
   try {
     await withLease(db, 'work', async assertLease => {
       const settings = safeSettings(await read(db, 'settings'));
@@ -163,7 +181,7 @@ async function maintenance(env, { cron = false, force = false, checkAt = Date.no
         try { await work(); }
         catch (err) { problem ||= err instanceof Problem ? err.message : 'Background processing failed'; }
       };
-      await step(() => runQueue(db, api, settings, me, assertLease));
+      await step(() => runQueue(db, api, settings, me, assertLease, wake));
       const t = await read(db, 'tokens');
       if (t && !t.disconnected && me) {
         await step(async () => {
@@ -200,6 +218,9 @@ async function maintenance(env, { cron = false, force = false, checkAt = Date.no
     });
   } catch (e) {
     if (e.status !== 409) throw e;
+    if (rearm) wake(Date.now() + 1000);
+  } finally {
+    if (Number.isFinite(nextWake)) await (rearm ? rearm(nextWake) : armSend(env, nextWake));
   }
 }
 
@@ -268,7 +289,9 @@ async function route(env, request, ctx) {
   if (method === 'POST' && pathname === '/api/queue') {
     const data = await input(request);
     const op = await withLease(db, 'work', async () => enqueue(db, await read(db, 'settings'), await read(db, 'me'), data));
-    if (op.due <= Date.now()) kick();
+    if (op.status === 'pending' && op.type === 'add' && !op.test) {
+      ctx.waitUntil(armSend(env, op.due));
+    } else if (op.due <= Date.now()) kick();
     return json(op, 201);
   }
   const action = pathname.match(/^\/api\/queue\/([\w-]+)\/(cancel|now)$/);
@@ -277,10 +300,13 @@ async function route(env, request, ctx) {
     const now = Date.now();
     const row = await query(db, kind === 'cancel'
       ? "UPDATE queue SET status='cancelled',updated=? WHERE id=? AND status='pending' RETURNING id"
-      : "UPDATE queue SET due=?,updated=? WHERE id=? AND status='pending' RETURNING id",
+      : "UPDATE queue SET due=?,updated=? WHERE id=? AND status='pending' RETURNING type,test",
     ...(kind === 'cancel' ? [now,id] : [now,now,id])).first();
     if (!row) throw new Problem('This action has already started or finished', 409);
-    if (kind === 'now') kick();
+    if (kind === 'now') {
+      if (row.type === 'add' && !row.test) ctx.waitUntil(armSend(env, now));
+      else kick();
+    }
     return json({});
   }
   const msg = pathname.match(/^\/api\/messages\/(.+)\/song$/);
@@ -369,7 +395,7 @@ async function route(env, request, ctx) {
     return json({});
   }
   if (pathname === '/api/push/test' && method === 'POST') {
-    await outbox(db, crypto.randomUUID(), { title: 'Weather', body: 'Background alerts are connected.', route: { view: 'settings' } }).run();
+    await outbox(db, crypto.randomUUID(), { route: { view: 'settings' } }).run();
     kick();
     return json({}, 202);
   }
@@ -380,7 +406,9 @@ export default {
   async fetch(request, env, ctx) {
     try { return await route(env, request, ctx); }
     catch (e) {
-      if (e instanceof Problem) return json({ error: e.message }, e.status === 204 ? 502 : e.status);
+      if (e instanceof Problem) return json({
+        error: e.message, ...(e.searchWaitMs ? { searchWaitMs: e.searchWaitMs } : {}),
+      }, e.status === 204 ? 502 : e.status);
       if (e instanceof URIError) return json({ error: 'Invalid request path' }, 400);
       console.error('Mixtape API processing failed');
       return json({ error: 'The Worker could not complete the request' }, 500);

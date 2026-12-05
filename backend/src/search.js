@@ -2,8 +2,7 @@ import { clean, DAY, DROPPABLE, MAX_PHRASE_WORDS, norm, trackUri } from '../../s
 import { Problem, query, rows } from './db.js';
 import { slim, spotify } from './spotify.js';
 
-const SEARCH_WINDOW = 30_000;
-const SEARCH_LIMIT = 12;
+const SEARCH_GAP_MS = 20_000;
 const MISS_TTL = 7 * DAY;
 const HIT_TTL = 30 * DAY;
 const titleContains = (title, phrase) => (' ' + clean(title) + ' ').includes(' ' + phrase + ' ');
@@ -15,9 +14,14 @@ async function searchTracks(db, api, phrase, offset = 0) {
 
   const now = Date.now();
   const slot = await query(db, `INSERT INTO spotify_search_requests (at)
-    SELECT ? WHERE (SELECT count(*) FROM spotify_search_requests WHERE at>?) < ? RETURNING id`,
-    now, now - SEARCH_WINDOW, SEARCH_LIMIT).first();
-  if (!slot) throw new Problem('Search paused briefly to stay within Spotify’s limit. Try again in about 30 seconds.', 429);
+    SELECT ? WHERE NOT EXISTS (SELECT 1 FROM spotify_search_requests WHERE at>?) RETURNING id`,
+    now, now - SEARCH_GAP_MS).first();
+  if (!slot) {
+    const latest = await query(db, 'SELECT max(at) AS at FROM spotify_search_requests').first('at');
+    const error = new Problem('Waiting before the next Spotify search.', 429);
+    error.searchWaitMs = Math.max(100, latest + SEARCH_GAP_MS - Date.now());
+    throw error;
+  }
 
   const p = new URLSearchParams({ q: phrase, type: 'track', limit: '10', offset: String(offset) });
   const result = await api('/search?' + p);
