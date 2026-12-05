@@ -25,8 +25,7 @@ export async function deliverPush(db, env) {
         const data = JSON.parse(message.json);
         const route = data.route || {};
         const payload = await buildPushPayload({
-          data: JSON.stringify({ ...data, title: data.title.slice(0, 160), body: (data.body || '').slice(0, 800),
-            route, tag: data.tag || message.id }),
+          data: JSON.stringify({ title: 'Weather Update', route, tag: data.tag || message.id }),
           options: { ttl: 3600, urgency: 'high' },
         }, sub, {
           subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY,

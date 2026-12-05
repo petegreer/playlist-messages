@@ -42,7 +42,7 @@ async function exchange(env, fields, previous) {
       await env.DB.batch([
         save(env.DB, 'tokens', { ...previous, disconnected: true }),
         log(env.DB, 'Spotify session expired. Sign in again.', 'warn'),
-        outbox(env.DB, id, { title: 'Sign in again', body: 'Reconnect Spotify in Weather.', route: { view: 'settings' }, tag: 'spotify-sign-in' }),
+        outbox(env.DB, id, { route: { view: 'settings' }, tag: 'spotify-sign-in' }),
       ]);
       throw new Problem('Spotify session expired. Sign in again.', 401);
     }

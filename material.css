@@ -61,6 +61,19 @@ label { font-weight: 500; color: var(--accent); }
 #connectBtn, #loginBtn { width: 100%; }
 #testBanner { text-align: left; background: var(--info); color: var(--info-ink); border-radius: 24px; padding: 12px 16px; }
 #testBanner strong { font-weight: 500; }
+.watch-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 16px 0;
+  padding: 6px 10px 6px 14px;
+  border-radius: 18px;
+  background: var(--info);
+  color: var(--info-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
 #pending { top: calc(env(safe-area-inset-top) + 72px); }
 .prow { border: none; border-radius: 24px; padding: 12px 16px; flex-wrap: wrap; background: var(--panel2); }
 .prow > div { flex-basis: 100%; }
@@ -74,16 +87,21 @@ label { font-weight: 500; color: var(--accent); }
 }
 #vInbox { padding-inline: 16px; }
 #vInbox .day { font-size: 12px; }
-.msg, .msg.me { margin: 0; max-width: none; display: block; }
+.msg { display: flex; flex-direction: column; align-items: flex-start; max-width: none; margin: 8px 0; }
+.msg.me { align-items: flex-end; }
 .bub, .me .bub, .me .bub.test {
   display: block;
-  width: 100%;
+  width: fit-content;
+  max-width: min(90%, 540px);
   padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--panel2);
-  border-radius: 0;
-  background: transparent;
+  border-radius: 18px 18px 18px 5px;
+  background: var(--panel);
   color: var(--ink);
+}
+.me .bub, .me .bub.test {
+  border-radius: 18px 18px 5px 18px;
+  background: var(--accent-container);
 }
 .bub.new { box-shadow: none; }
 .bub.new::after { display: none; }
@@ -93,13 +111,13 @@ label { font-weight: 500; color: var(--accent); }
   align-items: center;
   gap: 10px;
   min-height: 52px;
-  padding: 7px 4px;
-  border-radius: 8px;
+  padding: 8px 10px;
+  border-radius: inherit;
   list-style: none;
   cursor: pointer;
 }
 .message-summary::-webkit-details-marker, .playlist-tile-summary::-webkit-details-marker { display: none; }
-.message-summary:hover, .bub[open] > .message-summary { background: var(--panel); }
+.message-summary:hover, .bub[open] > .message-summary { background: #1b202609; }
 .message-summary::after, .playlist-tile-summary::after {
   content: "";
   justify-self: center;
@@ -113,13 +131,13 @@ label { font-weight: 500; color: var(--accent); }
 .bub .say, .me .bub .say { font: 500 15px/1.3 Roboto, system-ui, sans-serif; color: var(--ink); }
 .bub.new .say { color: var(--accent); }
 .bub .meta { margin-top: 3px; opacity: 1; color: var(--mute); }
-.bub.gone .message-summary { background: color-mix(in srgb, var(--panel) 65%, transparent); }
+.msg .bub.gone { background: var(--panel2); }
 .bub.gone .say, .bub.gone .playlist-track strong, .playlist-row.removed .playlist-track strong { color: var(--mute); }
 .bub.gone .playlist-track-art, .playlist-row.removed .playlist-track-art { filter: grayscale(.85); opacity: .8; }
 .bub.gone .message-summary::after { border-color: var(--mute); }
 .message-deleted { font-weight: 700; }
-.bub .mact, .bub .note { margin: 8px 4px; }
-.bub .playlist-tracks { margin: 0 4px 4px; }
+.bub .mact, .bub .note { margin: 8px 10px; }
+.bub .playlist-tracks { margin: 0 8px 6px; }
 #reads { font: 500 26px/1.18 Roboto, system-ui, sans-serif; color: var(--ink); }
 .check.ok { background: #def4e8; color: var(--ok); border: 1px solid var(--ok); }
 .check.bad { background: var(--error-container); color: #741e16; border: 1px solid var(--error); }
@@ -146,7 +164,30 @@ nav {
 #toast { background: #252e38; color: #fff; width: max-content; }
 .plist { color: var(--ink); background: var(--bg); font-family: inherit; }
 
-.message-actions { display: flex; justify-content: flex-end; margin: 8px 0; }
+main:has(#vInbox:not(.hide)) { padding-bottom: calc(env(safe-area-inset-bottom) + 174px); }
+.message-composer {
+  position: fixed;
+  z-index: 4;
+  bottom: calc(env(safe-area-inset-bottom) + 74px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 720px);
+  padding: 8px 16px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.message-input { display: flex; align-items: center; gap: 8px; }
+.message-input #msg {
+  flex: 1;
+  min-height: 46px;
+  height: 46px;
+  resize: none;
+  border-radius: 22px;
+}
+.message-input #findBtn { flex: none; padding-inline: 16px; }
+.message-composer #progress { margin: 5px 0 0; min-height: 0; }
+.message-composer #progress:empty { display: none; }
+#resultCard { scroll-margin-top: calc(env(safe-area-inset-top) + 82px); }
 #vWrite > .card { margin-inline: 0; }
 
 .playlist-tracks { margin: 0; padding: 0; list-style: none; }

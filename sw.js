@@ -1,5 +1,6 @@
-const C = 'mixtape-v5.9';
+const C = 'mixtape-v6.0';
 const SHELL = ['./', './index.html', './material.css', './shared.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './weather-badge.png'];
+const catalogRoot = new URL('./catalog/v1/', self.registration.scope).href;
 const shellUrls = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));
 
 self.addEventListener('install', event => {
@@ -15,9 +16,14 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const canonical = new URL(event.request.url);
   canonical.search = '';
-  if (event.request.method !== 'GET' || !shellUrls.has(canonical.href)) return;
+  const catalog = canonical.href.startsWith(catalogRoot) && /^[0-3][0-9a-f]\.json$/.test(canonical.href.slice(catalogRoot.length));
+  if (event.request.method !== 'GET' || (!shellUrls.has(canonical.href) && !catalog)) return;
   event.respondWith((async () => {
     const cache = await caches.open(C);
+    if (catalog) {
+      const saved = await cache.match(canonical.href);
+      if (saved) return saved;
+    }
     try {
       const response = await fetch(event.request, { cache: 'no-store' });
       if (response.ok && !new URL(event.request.url).search) await cache.put(canonical.href, response.clone());
@@ -31,8 +37,7 @@ self.addEventListener('fetch', event => {
 self.addEventListener('push', event => {
   let data = {};
   try { data = event.data?.json() || {}; } catch {}
-  event.waitUntil(self.registration.showNotification(data.title || 'Weather', {
-    body: data.body || 'Open Weather to check for updates.',
+  event.waitUntil(self.registration.showNotification('Weather Update', {
     icon: './icon-192.png',
     badge: './weather-badge.png',
     tag: data.tag,

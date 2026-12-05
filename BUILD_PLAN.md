@@ -98,7 +98,7 @@ Pete's requirement: **the message must be readable from the song titles alone.**
 2. Readable short forms from the word-swaps list, in both directions (2 = to, u = you, 4 = for…).
 3. Rephrase ideas (happy = glad, hi = hey…).
 4. Leave out small filler words (a, an, the, is, am, are, was, so, just, very, really, that, of).
-5. **Never auto-pick a title with extra words** (e.g. "see" → "See the Sky" is NOT acceptable). Offer these only as suggestions under Change.
+5. **Never auto-pick a title with extra words** (e.g. "see" → "See the Sky" is NOT acceptable). Offer these only as suggestions under Change. A final bracketed subtitle may be offered as a last resort when cleaner matches fail, with a Send anyway confirmation.
 6. `readCheck()`: red (no song, or a changed message) blocks sending; amber (extra words that Pete chose himself) means "Send anyway"; info lines list short forms, rewordings and left-out words.
 7. Learning: store picks per phrase, but never learn extra-word picks.
 

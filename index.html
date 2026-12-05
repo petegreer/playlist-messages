@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#f5f7f9">
 <title>Weather</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -53,6 +53,9 @@ textarea{min-height:96px;resize:vertical}
 
 <main>
 <div id="testBanner" class="hide"><strong>Test mode</strong> · Spotify writes are off</div>
+<div id="watchNotice" class="hide watch-notice" role="status">
+  <span>Weather Update</span><button class="btn ghost small" id="openWatchNotice" type="button">View playlist</button>
+</div>
 <div id="pending" class="hide" aria-live="polite"></div>
 
 <!-- CONNECTION -->
@@ -142,18 +145,8 @@ textarea{min-height:96px;resize:vertical}
 #reads span+span::before{content:" · ";opacity:.4}
 </style>
 <section id="vInbox" class="hide">
-  <div class="message-actions"><button class="btn" id="composeBtn" type="button" aria-expanded="false" aria-controls="vWrite">New message</button></div>
-  <div id="vWrite" class="hide">
-    <div class="card">
-      <h2>Write a message</h2>
-      <label for="msg">Message</label>
-      <textarea id="msg" placeholder="can't wait to see you tonight"></textarea>
-      <div class="row">
-        <button class="btn" id="findBtn">Find songs</button>
-        <button class="btn ghost small" id="clearBtn">Clear</button>
-      </div>
-      <div id="progress" aria-live="polite"></div>
-    </div>
+  <div id="inboxMessages" aria-live="polite"></div>
+  <div id="vWrite">
     <div class="card hide" id="resultCard">
       <h2>It will read</h2>
       <p id="reads"></p>
@@ -167,7 +160,13 @@ textarea{min-height:96px;resize:vertical}
       <p class="muted" id="sendNote" style="font-size:14px;margin:8px 0 0"></p>
     </div>
   </div>
-  <div id="inboxMessages" aria-live="polite"></div>
+  <form id="composeForm" class="message-composer">
+    <div class="message-input">
+      <textarea id="msg" aria-label="Message" rows="1" placeholder="Write a message"></textarea>
+      <button class="btn" id="findBtn" type="submit" aria-label="Search for songs">Search</button>
+    </div>
+    <div id="progress" aria-live="polite"></div>
+  </form>
 </section>
 
 <section id="vPlaylists" class="hide">
@@ -264,8 +263,8 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 
 <link rel="stylesheet" href="material.css">
 <script type="module">
-import { norm, clean, keyOf, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5.9';
+import { norm, clean, keyOf, bracketBase, catalogShard, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
+const APP_VERSION = 'v6.0';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -305,6 +304,7 @@ async function api(path, method = 'GET', data, connection = link) {
   if (!response.ok) {
     const e = new Error(result.error || 'Worker returned HTTP ' + response.status);
     e.status = response.status;
+    e.searchWaitMs = result.searchWaitMs;
     throw e;
   }
   return result;
@@ -408,26 +408,12 @@ function show(v) {
   if (v === 'vPlaylists') renderPlaylistTiles();
   $('#pending').classList.toggle('hide', v !== 'vInbox' || !$('#pending').children.length);
   updateBadge();
-  window.scrollTo(0, 0);
+  window.scrollTo(0, v === 'vInbox' ? document.documentElement.scrollHeight : 0);
   if (v === 'vSettings') renderSettings().catch(err => toast(err.message));
 }
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => show(t.dataset.v)));
 
 $('#settingsBtn').addEventListener('click', () => show('vSettings'));
-function setComposer(open) {
-  $('#vWrite').classList.toggle('hide', !open);
-  $('#composeBtn').setAttribute('aria-expanded', String(open));
-  $('#composeBtn').textContent = open ? 'Close composer' : 'New message';
-}
-$('#composeBtn').addEventListener('click', () => {
-  const open = $('#vWrite').classList.contains('hide');
-  setComposer(open);
-  if (open) {
-    renderSegs();
-    $('#msg').focus();
-  }
-});
-
 function newCount() {
   return state.messages.filter(m => !m.deleted && !m.partiallyDeleted && !m.test && m.by !== state.me?.id && m.last > state.seen).length;
 }
@@ -447,9 +433,12 @@ function updateBadge() {
   const n = newCount(), badge = $('#badge');
   badge.textContent = n;
   badge.classList.toggle('hide', !n || state.view === 'vInbox');
-  const fresh = state.watch.filter(w => w.fresh).length;
-  $('#watchBadge').textContent = fresh;
-  $('#watchBadge').classList.toggle('hide', !fresh);
+  const fresh = state.watch.filter(w => w.fresh);
+  $('#watchBadge').textContent = fresh.length;
+  $('#watchBadge').classList.toggle('hide', !fresh.length);
+  $('#watchNotice').classList.toggle('hide', !fresh.length || !state.view || state.view === 'vLogin');
+  const recent = fresh.sort((a, b) => (b.changedAt || 0) - (a.changedAt || 0))[0];
+  $('#openWatchNotice').dataset.watch = recent?.id || '';
   (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {});
 }
 function nameOf(id) { return id === state.me?.id ? 'You' : (state.settings.friendName || 'Friend'); }
@@ -726,14 +715,7 @@ function renderPlaylistTiles() {
         const current = playlistTile(id);
         if (!current) return;
         renderPlaylistPanel(row, current);
-        if (row.open && current.fresh) {
-          api('/watch/' + id + '/seen', 'POST').then(() => {
-            const viewed = state.watch.find(w => w.id === id);
-            if (viewed?.snap === current.snap) viewed.fresh = '';
-            renderPlaylistTiles();
-            updateBadge();
-          }).catch(err => toast(err.message));
-        }
+        if (row.open) markWatchSeen(current);
       });
     }
     if (el.children[index] !== row) el.insertBefore(row, el.children[index] || null);
@@ -776,7 +758,7 @@ function renderPending() {
   pendingContent = signature;
   const el = $('#pending');
   el.classList.toggle('hide', !active.length || state.view !== 'vInbox');
-  el.innerHTML = active.map(o => `<div class="prow"><div><b>${esc(o.label)}</b><small data-due="${o.due}" data-test="${o.test}" data-status="${o.status}"></small></div>
+  el.innerHTML = active.map(o => `<div class="prow"><div><b>${esc(o.label)}</b><small data-due="${o.due}" data-test="${o.test}" data-status="${o.status}">${o.pace && o.status === 'running' ? `Sending · ${o.pace.sent}/${o.tracks.length} songs` : ''}</small></div>
     ${o.status === 'pending' ? `<button class="chip" data-id="${esc(o.id)}" data-action="now">Do it now</button><button class="chip" data-id="${esc(o.id)}" data-action="cancel">Cancel</button>` : ''}</div>`).join('');
   renderPendingTimes();
 }
@@ -784,6 +766,7 @@ function renderPendingTimes() {
   document.querySelectorAll('#pending [data-due]').forEach(s => {
     const delay = (+s.dataset.due - Date.now()) / 1000;
     const status = s.dataset.status;
+    if (status === 'running' && s.textContent.startsWith('Sending · ')) return;
     s.textContent = (s.dataset.test === 'true' ? 'Test · ' : '') + (status === 'verifying' ? 'Checking' :
       status === 'running' ? 'Running' : delay > 0 ? 'in ' + fmtSecs(delay) : 'Waiting for background check');
   });
@@ -820,6 +803,24 @@ async function refresh() {
 
 /* ---------- song finding ---------- */
 const phraseMemory = new Map();
+const catalog = new Map();
+async function catalogTracks(key, bracketed = false) {
+  if (!key || key.split(' ').length > MAXLEN) return [];
+  const shard = catalogShard(key);
+  if (!catalog.has(shard)) {
+    catalog.set(shard, fetch('./catalog/v1/' + shard + '.json', { redirect: 'error' })
+      .then(response => response.ok ? response.json() : null)
+      .catch(() => null));
+  }
+  const entries = await catalog.get(shard);
+  const tracks = Object.hasOwn(entries || {}, key) ? entries[key] : [];
+  const preferred = norm(LIB.get(key)?.artist);
+  return tracks.map(([id, name, artist, album, ms, explicit]) => ({
+    id, uri: 'spotify:track:' + id, name, artist, album, ms, explicit: !!explicit,
+  })).filter(t => trackUri(t.uri) && (bracketed ? bracketBase(t.name) : clean(t.name)) === key)
+    .sort((a, b) => Number(norm(b.artist) === preferred) - Number(norm(a.artist) === preferred));
+}
+
 const MAX_NEW_PHRASES = 6;
 const searchBudget = () => ({ remaining: MAX_NEW_PHRASES, pause: '' });
 function cachedPhrase(key) {
@@ -827,13 +828,28 @@ function cachedPhrase(key) {
   return result?.expiresAt > Date.now() ? result : null;
 }
 
+async function pacedSearch(path, payload) {
+  for (;;) {
+    try {
+      return await api(path, 'POST', payload);
+    } catch (error) {
+      const wait = error.searchWaitMs;
+      if (error.status !== 429 || !Number.isFinite(wait) || wait <= 0 || wait > 20_000) throw error;
+      prog(`Next Spotify search in ${Math.ceil(wait / 1000)} s…`);
+      await new Promise(resolve => setTimeout(resolve, wait + 50));
+    }
+  }
+}
+
 async function lookupPhrase(phrase, budget) {
   const key = norm(phrase);
   if (!key || key.split(' ').length > MAXLEN) return null;
+  const local = await catalogTracks(key);
+  if (local.length) return { exact: local, suggestions: [], searched: false };
   const cached = cachedPhrase(key);
   if (cached) return cached;
   try {
-    const result = await api('/search/phrase', 'POST', {
+    const result = await pacedSearch('/search/phrase', {
       phrase, artist: LIB.get(key)?.artist, cacheOnly: !budget.remaining || !!budget.pause,
     });
     if (!result) return null;
@@ -848,7 +864,10 @@ async function lookupPhrase(phrase, budget) {
 }
 
 async function manualSearch(phrase) {
-  const tracks = await api('/search', 'POST', { phrase });
+  const local = await catalogTracks(norm(phrase));
+  if (local.length) return local;
+  const tracks = await pacedSearch('/search', { phrase });
+  prog('');
   return [...new Map(tracks.map(track => [track.uri, track])).values()]
     .sort((a, b) => Number(clean(b.name) === norm(phrase)) - Number(clean(a.name) === norm(phrase)));
 }
@@ -1142,6 +1161,14 @@ async function match(words, maxLen = MAXLEN) {
       continue;
     }
 
+    const local = await Promise.all(prefixes.map(piece => catalogTracks(norm(piece.join(' ')))));
+    const catalogIndex = local.findIndex(tracks => tracks.length);
+    if (catalogIndex !== -1) {
+      const words = prefixes[catalogIndex];
+      segs.push({ words, opts: local[catalogIndex], i: 0, kind: 'exact', lib: true });
+      start += words.length;
+      continue;
+    }
     const candidates = prefixes.filter(piece => searchable(norm(piece.join(' '))));
     let found = null;
     for (const kind of readableKinds) {
@@ -1150,6 +1177,17 @@ async function match(words, maxLen = MAXLEN) {
         if (found) break;
       }
       if (found) break;
+    }
+    if (!found && !DROPPABLE.has(norm(words[start]))) {
+      for (const piece of prefixes) {
+        const key = norm(piece.join(' '));
+        const options = await catalogTracks(key, true);
+        const suggestions = (cachedPhrase(key)?.suggestions || []).filter(t => bracketBase(t.name) === key);
+        const picks = options.length ? options : suggestions;
+        if (!picks.length) continue;
+        found = { words: piece, opts: picks, i: 0, kind: 'bracket' };
+        break;
+      }
     }
     if (!found) {
       const word = words[start], key = norm(word);
@@ -1160,7 +1198,7 @@ async function match(words, maxLen = MAXLEN) {
     start += found.words.length;
   }
   const remaining = segs.some(segment => segment.kind === 'missing');
-  prog(remaining ? budget.pause || (!budget.remaining ? 'Reached the limit for new phrases. Tap Find songs again to check more.' : '') : '');
+  prog(remaining ? budget.pause || (!budget.remaining ? 'Reached the limit for new phrases. Tap Search again to check more.' : '') : '');
   return segs;
 }
 /* ---------- readability check: do the titles read back as the message? ---------- */
@@ -1168,7 +1206,7 @@ function readCheck() {
   const words = $('#msg').value.split(/\s+/).filter(w => norm(w)).map(norm);
   const covered = state.segs.flatMap(s => s.words.map(norm));
   const issues = [];
-  if (covered.join(' ') !== words.join(' ')) issues.push({ lvl: 'bad', t: 'The song list no longer matches your message. Tap Find songs again.' });
+  if (covered.join(' ') !== words.join(' ')) issues.push({ lvl: 'bad', t: 'The song list no longer matches your message. Tap Search again.' });
   for (const s of state.segs) {
     const t = s.opts[s.i], w = s.words.join(' ');
     if (s.kind === 'dropped') {
@@ -1181,7 +1219,9 @@ function readCheck() {
     if (kf.kind === 'exact') continue;
     if (kf.kind === 'swap') issues.push({ lvl: 'info', t: `“${w}” written as “${t.name}”` });
     else if (kf.kind === 'reword') issues.push({ lvl: 'info', t: `“${w}” reworded as “${t.name}”` });
-    else if (kf.kind === 'extra' && s.manualUri === t.uri) issues.push({ lvl: 'warn', t: `“${t.name}” has extra words for “${w}”` });
+    else if (s.kind === 'bracket' && bracketBase(t.name) === norm(w)) {
+      issues.push({ lvl: 'warn', t: `“${t.name}” adds a bracketed subtitle to “${w}”` });
+    } else if (kf.kind === 'extra' && s.manualUri === t.uri) issues.push({ lvl: 'warn', t: `“${t.name}” has extra words for “${w}”` });
     else issues.push({ lvl: 'bad', t: `“${t.name}” changes the message for “${w}”` });
   }
   const bad = issues.some(x => x.lvl === 'bad'), warn = issues.some(x => x.lvl === 'warn');
@@ -1212,7 +1252,8 @@ function renderSegs() {
     const kind = t ? kindFor(s.words, t).kind : s.kind === 'dropped' ? 'dropped' : 'missing';
     const cls = ['missing','changed'].includes(kind) ? 'bad' : kind === 'extra' ? 'warn' : kind === 'dropped' ? 'drop' : '';
     const words = s.words.join(' ');
-    const tags = [s.learned ? 'your usual song' : '', s.lib && kind === 'exact' ? 'from the song library' : '', KIND_LABEL[kind]].filter(Boolean).join(' · ');
+    const tags = [s.learned ? 'your usual song' : '', s.lib && kind === 'exact' ? 'from the song library' : '',
+      s.kind === 'bracket' ? 'bracketed subtitle' : KIND_LABEL[kind]].filter(Boolean).join(' · ');
     return `<li class="seg ${cls}" data-n="${n}">
       <div class="n">${n + 1}</div>
       ${t?.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
@@ -1242,15 +1283,21 @@ function renderSegs() {
   saveDraft();
 }
 async function findSongs() {
-  const words = $('#msg').value.split(/\s+/).filter(w => norm(w));
+  const text = $('#msg').value;
+  const words = text.split(/\s+/).filter(w => norm(w));
   if (!words.length) { toast('Type a message first'); return; }
+  $('#msg').blur();
   $('#findBtn').disabled = true;
-  try { state.segs = await match(words); renderSegs(); }
-  catch (e) { $('#progress').textContent = 'Search stopped: ' + e.message; }
+  try {
+    const segments = await match(words);
+    if ($('#msg').value !== text) return;
+    state.segs = segments;
+    renderSegs();
+    if (state.view === 'vInbox') $('#resultCard').scrollIntoView({ block: 'start' });
+  } catch (e) { prog('Search stopped: ' + e.message); }
   finally { $('#findBtn').disabled = false; }
 }
-$('#findBtn').addEventListener('click', findSongs);
-$('#clearBtn').addEventListener('click', () => { $('#msg').value = ''; state.segs = []; $('#progress').textContent = ''; renderSegs(); });
+$('#composeForm').addEventListener('submit', event => { event.preventDefault(); findSongs(); });
 $('#msg').addEventListener('input', () => { saveDraft(); if (state.segs.length) renderSegs(); });
 $('#segs').addEventListener('click', async ev => {
   const b = ev.target.closest('button[data-a]'); if (!b) return;
@@ -1309,9 +1356,8 @@ $('#sendBtn').addEventListener('click', async () => {
     state.segs = [];
     $('#msg').value = '';
     renderSegs();
-    setComposer(false);
+    prog('');
     show('vInbox');
-    $('#composeBtn').focus();
   } catch (err) {
     toast(err.message);
     button.disabled = false;
@@ -1508,16 +1554,33 @@ act('#refreshBtn', 'click', async () => {
   toast('Background check requested');
 });
 
+const seenRequests = new Set();
+function markWatchSeen(watch) {
+  if (!watch.fresh || seenRequests.has(watch.id)) return;
+  seenRequests.add(watch.id);
+  api('/watch/' + watch.id + '/seen', 'POST').then(() => {
+    const viewed = state.watch.find(w => w.id === watch.id);
+    if (viewed?.snap === watch.snap) viewed.fresh = '';
+    renderPlaylistTiles();
+    updateBadge();
+  }).catch(err => toast(err.message)).finally(() => seenRequests.delete(watch.id));
+}
+
+function openWatchedPlaylist(id) {
+  const watch = playlistTile(id);
+  if (!watch) return;
+  show('vPlaylists');
+  const row = [...$('#playlistTiles').children].find(el => el.dataset.playlist === id);
+  if (!row) return;
+  if (row.open) markWatchSeen(watch);
+  row.open = true;
+  requestAnimationFrame(() => row.scrollIntoView({ block: 'start' }));
+}
+$('#openWatchNotice').addEventListener('click', event => openWatchedPlaylist(event.currentTarget.dataset.watch));
+
 function goToNotification() {
   const watch = notificationRoute.get('watch');
-  if (watch && playlistTile(watch)) {
-    show('vPlaylists');
-    const row = [...$('#playlistTiles').children].find(el => el.dataset.playlist === watch);
-    if (row) {
-      row.open = true;
-      requestAnimationFrame(() => row.scrollIntoView({ block: 'start' }));
-    }
-  }
+  if (watch) openWatchedPlaylist(watch);
   const message = notificationRoute.get('message');
   const pid = notificationRoute.get('pid');
   if (notificationRoute.get('view') === 'settings') show('vSettings');
