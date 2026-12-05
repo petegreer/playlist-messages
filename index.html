@@ -264,7 +264,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, bracketBase, catalogShard, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v6.0';
+const APP_VERSION = 'v6.1';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -802,8 +802,43 @@ async function refresh() {
 }
 
 /* ---------- song finding ---------- */
+const markTracks = new Map([
+  ['?', { name: '?', artist: 'MF DOOM, Kurious', album: 'Operation: Doomsday', ms: 188889, uri: 'spotify:track:1LAuBKMYhHlbmmtgVrfcfR' }],
+  ['😅', { name: 'Laughing', artist: 'The Guess Who', uri: 'spotify:track:2ktcrHnNMfvGRlKIZ18RZJ' }],
+  ['😏', { name: 'SLY SMILE', artist: 'KG Company', uri: 'spotify:track:4SKVWd54CutNiAFsCcMdS5' }],
+  ['👀', { name: 'Eyes', artist: 'RÜFÜS DU SOL', uri: 'spotify:track:6vkFCzPmJ3beYG0zeevdmX' }],
+  [':)', { name: 'Smile', artist: 'Lily Allen', uri: 'spotify:track:3BB0vLtHGRAIn2YIUmmERX' }],
+]);
+const wordKey = word => markTracks.has(word) ? word : norm(word);
+const messageWords = text => text.replace(/？/gu, '?').replace(/\?|😅|😏|👀|🙂|☺️?|:-?\)/gu,
+  mark => ' ' + (/^(?:🙂|☺️?|:-?\))$/u.test(mark) ? ':)' : mark) + ' ')
+  .split(/\s+/).filter(wordKey);
+const questionCount = track => {
+  const ending = track?.name.match(/([?!]+)(?:\s+(?:[-–(\[]).*|\s*[)\]])?\s*$/u)?.[1];
+  return ending?.replaceAll('!', '').length || 0;
+};
+
+function syncQuestionTracks(segments, preferQuestionTitle = false) {
+  let available = 0;
+  for (const [index, segment] of segments.entries()) {
+    if (segment.kind === 'mark' && segment.words[0] === '?') {
+      segment.opts = available ? [] : [markTracks.get('?')];
+      available = Math.max(0, available - 1);
+      continue;
+    }
+    if (segment.kind === 'dropped') continue;
+    if (preferQuestionTitle && segment.kind === 'exact' && segments[index + 1]?.words[0] === '?' &&
+        !questionCount(segment.opts[segment.i])) {
+      const option = segment.opts.findIndex(track => questionCount(track) > 0);
+      if (option !== -1) segment.i = option;
+    }
+    available = segment.kind === 'mark' ? 0 : questionCount(segment.opts[segment.i]);
+  }
+}
+
 const phraseMemory = new Map();
 const catalog = new Map();
+let verifiedTracks;
 async function catalogTracks(key, bracketed = false) {
   if (!key || key.split(' ').length > MAXLEN) return [];
   const shard = catalogShard(key);
@@ -812,17 +847,24 @@ async function catalogTracks(key, bracketed = false) {
       .then(response => response.ok ? response.json() : null)
       .catch(() => null));
   }
-  const entries = await catalog.get(shard);
-  const tracks = Object.hasOwn(entries || {}, key) ? entries[key] : [];
+  verifiedTracks ||= fetch('./catalog/search-picks.json', { redirect: 'error' })
+    .then(response => response.ok ? response.json() : {}).catch(() => ({}));
+  const [entries, picks] = await Promise.all([catalog.get(shard), verifiedTracks]);
+  const local = Object.hasOwn(entries || {}, key) ? entries[key] : [];
+  const verified = !bracketed && Object.hasOwn(picks, key) ? picks[key] : [];
   const preferred = norm(LIB.get(key)?.artist);
-  return tracks.map(([id, name, artist, album, ms, explicit]) => ({
-    id, uri: 'spotify:track:' + id, name, artist, album, ms, explicit: !!explicit,
-  })).filter(t => trackUri(t.uri) && (bracketed ? bracketBase(t.name) : clean(t.name)) === key)
-    .sort((a, b) => Number(norm(b.artist) === preferred) - Number(norm(a.artist) === preferred));
+  const tracks = new Map();
+  for (const [id, name, artist, album, ms, explicit] of [...verified, ...local]) {
+    const uri = 'spotify:track:' + id;
+    if (trackUri(uri) && (bracketed ? bracketBase(name) : clean(name)) === key && !tracks.has(id)) {
+      tracks.set(id, { id, uri, name, artist, album, ms, explicit: !!explicit });
+    }
+  }
+  return [...tracks.values()].sort((a, b) => Number(norm(b.artist) === preferred) - Number(norm(a.artist) === preferred));
 }
 
 const MAX_NEW_PHRASES = 6;
-const searchBudget = () => ({ remaining: MAX_NEW_PHRASES, pause: '' });
+const searchBudget = () => ({ remaining: MAX_NEW_PHRASES, pause: '', unchecked: new Set() });
 function cachedPhrase(key) {
   const result = phraseMemory.get(key);
   return result?.expiresAt > Date.now() ? result : null;
@@ -852,13 +894,18 @@ async function lookupPhrase(phrase, budget) {
     const result = await pacedSearch('/search/phrase', {
       phrase, artist: LIB.get(key)?.artist, cacheOnly: !budget.remaining || !!budget.pause,
     });
-    if (!result) return null;
+    if (!result) {
+      budget.unchecked.add(key);
+      return null;
+    }
+    budget.unchecked.delete(key);
     if (result.searched) budget.remaining--;
     phraseMemory.set(key, result);
     return result;
   } catch (e) {
     if (e.status !== 429) throw e;
     budget.pause = e.message;
+    budget.unchecked.add(key);
     return null;
   }
 }
@@ -946,8 +993,6 @@ whats up = how are you
 how are you = whats up, are you ok
 see you = see ya, see you later
 wait = hold on
-want = need
-need = want
 tired = sleepy`;
 // Starter library of well-known songs for common words and phrases: words | title | artist.
 const LIBRARY = `hello|Hello|Adele
@@ -1106,7 +1151,7 @@ function rememberedPick(words) {
 
 function rememberedReading(words) {
   const direct = rememberedPick(words);
-  if (direct) return [direct];
+  if (direct?.kind === 'exact') return [direct];
   const split = state.phraseSplits[norm(words.join(' '))];
   if (!split?.length) return null;
 
@@ -1120,7 +1165,7 @@ function rememberedReading(words) {
     const segment = part.dropped && piece.every(word => DROPPABLE.has(norm(word)))
       ? { words: piece, opts: [], i: 0, kind: 'dropped' }
       : rememberedPick(piece);
-    if (!segment) return null;
+    if (!segment || !['exact', 'dropped'].includes(segment.kind)) return null;
     reading.push(segment);
     start = end;
   }
@@ -1146,12 +1191,62 @@ async function findFor(words, kind, budget) {
   return null;
 }
 
+async function exactLocalCombination(words, maxLen) {
+  const nextSteps = new Array(words.length + 1);
+  nextSteps[words.length] = { next: words.length };
+  for (let start = words.length - 1; start >= 0; start--) {
+    const candidates = [];
+    for (let end = Math.min(start + maxLen, words.length); end > start; end--) {
+      if (nextSteps[end]) candidates.push({ next: end, words: words.slice(start, end) });
+    }
+    for (const candidate of candidates) {
+      const remembered = rememberedReading(candidate.words);
+      if (!remembered || remembered.some(segment => segment.kind !== 'exact')) continue;
+      nextSteps[start] = { next: candidate.next, segments: remembered };
+      break;
+    }
+    if (nextSteps[start]) continue;
+    for (const candidate of candidates) {
+      const key = norm(candidate.words.join(' '));
+      let tracks = await catalogTracks(key);
+      if (!tracks.length) tracks = (cachedPhrase(key)?.exact || []).filter(track => clean(track.name) === key);
+      if (!tracks.length) continue;
+      nextSteps[start] = { next: candidate.next, segments: [{ words: candidate.words,
+        opts: tracks, i: 0, kind: 'exact', lib: true }] };
+      break;
+    }
+  }
+  if (!nextSteps[0]) return null;
+  const reading = [];
+  for (let start = 0; start < words.length; start = nextSteps[start].next) {
+    reading.push(...nextSteps[start].segments);
+  }
+  return reading;
+}
+
 async function match(words, maxLen = MAXLEN) {
   const budget = searchBudget();
   const segs = [];
+  let clauseEnd = 0;
   for (let start = 0; start < words.length;) {
+    if (markTracks.has(words[start])) {
+      const mark = words[start++];
+      segs.push({ words: [mark], opts: [markTracks.get(mark)], i: 0, kind: 'mark' });
+      continue;
+    }
+    if (start >= clauseEnd) {
+      clauseEnd = start;
+      while (clauseEnd < words.length && !markTracks.has(words[clauseEnd])) clauseEnd++;
+      const exact = await exactLocalCombination(words.slice(start, clauseEnd), maxLen);
+      if (exact) {
+        segs.push(...exact);
+        start = clauseEnd;
+        continue;
+      }
+    }
+    const length = Math.min(maxLen, clauseEnd - start);
     const prefixes = [];
-    for (let len = Math.min(maxLen, words.length - start); len >= 1; len--) {
+    for (let len = length; len >= 1; len--) {
       prefixes.push(words.slice(start, start + len));
     }
     const remembered = prefixes.map(rememberedReading).find(Boolean);
@@ -1171,14 +1266,22 @@ async function match(words, maxLen = MAXLEN) {
     }
     const candidates = prefixes.filter(piece => searchable(norm(piece.join(' '))));
     let found = null;
-    for (const kind of readableKinds) {
-      for (const piece of candidates) {
-        found = await findFor(piece, kind, budget);
-        if (found) break;
-      }
+    for (const piece of candidates) {
+      found = await findFor(piece, 'exact', budget);
       if (found) break;
     }
-    if (!found && !DROPPABLE.has(norm(words[start]))) {
+    const exactUnchecked = candidates.some(piece => budget.unchecked.has(norm(piece.join(' '))));
+    if (!found && !exactUnchecked) {
+      found = prefixes.map(rememberedPick).find(Boolean);
+      for (const kind of ['swap', 'reword']) {
+        if (found) break;
+        for (const piece of candidates) {
+          found = await findFor(piece, kind, budget);
+          if (found) break;
+        }
+      }
+    }
+    if (!found && !exactUnchecked && !DROPPABLE.has(norm(words[start]))) {
       for (const piece of prefixes) {
         const key = norm(piece.join(' '));
         const options = await catalogTracks(key, true);
@@ -1191,7 +1294,7 @@ async function match(words, maxLen = MAXLEN) {
     }
     if (!found) {
       const word = words[start], key = norm(word);
-      found = DROPPABLE.has(key) ? { words: [word], opts: [], i: 0, kind: 'dropped' } :
+      found = !exactUnchecked && DROPPABLE.has(key) ? { words: [word], opts: [], i: 0, kind: 'dropped' } :
         { words: [word], opts: [], i: 0, kind: 'missing', sugg: cachedPhrase(key)?.suggestions || [] };
     }
     segs.push(found);
@@ -1199,33 +1302,40 @@ async function match(words, maxLen = MAXLEN) {
   }
   const remaining = segs.some(segment => segment.kind === 'missing');
   prog(remaining ? budget.pause || (!budget.remaining ? 'Reached the limit for new phrases. Tap Search again to check more.' : '') : '');
+  syncQuestionTracks(segs, true);
   return segs;
 }
 /* ---------- readability check: do the titles read back as the message? ---------- */
 function readCheck() {
-  const words = $('#msg').value.split(/\s+/).filter(w => norm(w)).map(norm);
-  const covered = state.segs.flatMap(s => s.words.map(norm));
+  syncQuestionTracks(state.segs);
+  const words = messageWords($('#msg').value).map(wordKey);
+  const covered = state.segs.flatMap(s => s.words.map(wordKey));
   const issues = [];
   if (covered.join(' ') !== words.join(' ')) issues.push({ lvl: 'bad', t: 'The song list no longer matches your message. Tap Search again.' });
   for (const s of state.segs) {
     const t = s.opts[s.i], w = s.words.join(' ');
+    if (s.kind === 'mark') {
+      if (w !== '?' && t) issues.push({ lvl: 'info', t: `“${w}” written as “${t.name}”` });
+      else if (w !== '?') issues.push({ lvl: 'bad', t: `No song for “${w}”. Tap Search again.` });
+      continue;
+    }
     if (s.kind === 'dropped') {
       const allowed = s.words.every(word => DROPPABLE.has(norm(word)));
       issues.push({ lvl: allowed ? 'info' : 'bad', t: allowed ? `Left out “${w}”` : `Leaving out “${w}” changes your message` });
       continue;
     }
-    if (!t) { issues.push({ lvl: 'bad', t: `No song for “${w}”. Tap Change to pick one.` }); continue; }
+    if (!t) { issues.push({ lvl: 'bad', t: `No match yet for “${w}”. Tap Search again or try Change.` }); continue; }
     const kf = kindFor(s.words, t);
     if (kf.kind === 'exact') continue;
     if (kf.kind === 'swap') issues.push({ lvl: 'info', t: `“${w}” written as “${t.name}”` });
-    else if (kf.kind === 'reword') issues.push({ lvl: 'info', t: `“${w}” reworded as “${t.name}”` });
+    else if (kf.kind === 'reword') issues.push({ lvl: 'warn', t: `“${w}” reworded as “${t.name}”` });
     else if (s.kind === 'bracket' && bracketBase(t.name) === norm(w)) {
       issues.push({ lvl: 'warn', t: `“${t.name}” adds a bracketed subtitle to “${w}”` });
     } else if (kf.kind === 'extra' && s.manualUri === t.uri) issues.push({ lvl: 'warn', t: `“${t.name}” has extra words for “${w}”` });
     else issues.push({ lvl: 'bad', t: `“${t.name}” changes the message for “${w}”` });
   }
   const bad = issues.some(x => x.lvl === 'bad'), warn = issues.some(x => x.lvl === 'warn');
-  return { issues, bad, warn, head: bad ? 'Not readable yet' : warn ? 'Readable, but some titles have extra words' : issues.length ? 'Reads correctly, with small changes' : 'Reads exactly as you typed it' };
+  return { issues, bad, warn, head: bad ? 'Not readable yet' : warn ? 'Review changes before sending' : issues.length ? 'Reads correctly, with small changes' : 'Reads exactly as you typed it' };
 }
 function saveDraft() { LS.set('draftSegsV5', state.segs); LS.set('draftText', $('#msg').value); }
 const KIND_LABEL = { exact: '', swap: 'short form', reword: 'reworded', dropped: 'left out', extra: 'title has extra words', missing: 'no song yet', changed: 'changes the message' };
@@ -1244,10 +1354,17 @@ function renderPreview() {
     + picked.map((t, k) => row(t, state.items.length + k + 1, true)).join('');
 }
 function renderSegs() {
+  const chk = readCheck();
   const card = $('#resultCard');
   card.classList.toggle('hide', !state.segs.length);
   $('#reads').innerHTML = state.segs.filter(s => s.opts.length && s.kind !== 'dropped').map(s => `<span>${esc(s.opts[s.i].name)}</span>`).join('');
   $('#segs').innerHTML = state.segs.map((s, n) => {
+    if (s.kind === 'mark') {
+      const track = s.opts[0];
+      const detail = track ? track.artist : 'Already in the previous title';
+      return `<li class="seg"><div class="n">${esc(s.words[0])}</div><div class="ph"></div>
+        <div class="t"><b>${esc(track?.name || '?')}</b><span>${esc(detail)}</span></div></li>`;
+    }
     const t = s.kind === 'dropped' ? null : s.opts[s.i];
     const kind = t ? kindFor(s.words, t).kind : s.kind === 'dropped' ? 'dropped' : 'missing';
     const cls = ['missing','changed'].includes(kind) ? 'bad' : kind === 'extra' ? 'warn' : kind === 'dropped' ? 'drop' : '';
@@ -1257,12 +1374,12 @@ function renderSegs() {
     return `<li class="seg ${cls}" data-n="${n}">
       <div class="n">${n + 1}</div>
       ${t?.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
-      <div class="t"><b>${t ? esc(t.name) : kind === 'dropped' ? '(left out)' : 'No song found'}</b><span>${t ? esc(t.artist) : kind === 'dropped' ? 'Not needed to read the message' : s.sugg?.length ? 'Extra-word suggestions are under Change.' : 'No exact title. Tap Change to search.'}</span>
+      <div class="t"><b>${t ? esc(t.name) : kind === 'dropped' ? '(left out)' : 'No match yet'}</b><span>${t ? esc(t.artist) : kind === 'dropped' ? 'Not needed to read the message' : s.sugg?.length ? 'Extra-word suggestions are under Change.' : 'No exact title. Tap Change to search.'}</span>
         <em>for “${esc(words)}”${tags ? ' · ' + esc(tags) : ''}</em></div>
       <div class="acts">
         ${t && s.opts.length > 1 ? `<button class="chip" data-a="ver">Other version ${s.i + 1}/${s.opts.length}</button>` : ''}
         ${s.words.length > 1 ? '<button class="chip" data-a="split">Split</button>' : ''}
-        ${n < state.segs.length - 1 ? '<button class="chip" data-a="join">Join with next</button>' : ''}
+        ${n < state.segs.length - 1 && state.segs[n + 1].kind !== 'mark' ? '<button class="chip" data-a="join">Join with next</button>' : ''}
         <button class="chip" data-a="chg">Change</button>
         ${kind === 'dropped' ? '<button class="chip" data-a="redo">Find a song</button>' : s.words.every(word => DROPPABLE.has(norm(word))) ? '<button class="chip" data-a="drop">Leave out</button>' : ''}
       </div>
@@ -1271,7 +1388,6 @@ function renderSegs() {
         <ul>${(s.chg.res || []).map((r, k) => `<li><button data-a="pick" data-k="${k}"><b>${esc(r.name)}</b> <small>${esc(r.artist)}</small></button></li>`).join('')}</ul></div>` : ''}
     </li>`;
   }).join('');
-  const chk = readCheck();
   $('#check').className = 'check ' + (chk.bad ? 'bad' : chk.warn ? 'warn' : 'ok');
   $('#check').innerHTML = `<b>${chk.bad ? '✕' : chk.warn ? '!' : '✓'} ${esc(chk.head)}</b>${chk.issues.length ? '<ul>' + chk.issues.map(x => `<li class="${x.lvl}">${esc(x.t)}</li>`).join('') + '</ul>' : ''}`;
   const count = state.segs.filter(s => s.opts.length && s.kind !== 'dropped').length;
@@ -1284,7 +1400,7 @@ function renderSegs() {
 }
 async function findSongs() {
   const text = $('#msg').value;
-  const words = text.split(/\s+/).filter(w => norm(w));
+  const words = messageWords(text);
   if (!words.length) { toast('Type a message first'); return; }
   $('#msg').blur();
   $('#findBtn').disabled = true;
@@ -1347,9 +1463,9 @@ $('#sendBtn').addEventListener('click', async () => {
   const signature = JSON.stringify([state.pid, isTest(), tracks.map(t => t.uri), $('#msg').value]);
   if (sendAttempt?.signature !== signature) sendAttempt = { signature, id: crypto.randomUUID() };
   try {
-    const reading = state.segs.map(s => ({
+    const reading = state.segs.filter(s => s.kind !== 'mark' || s.opts.length).map(s => ({
       phrase: s.words.join(' '),
-      kind: s.kind === 'dropped' ? 'dropped' : kindFor(s.words, s.opts[s.i]).kind,
+      kind: ['dropped', 'mark'].includes(s.kind) ? s.kind : kindFor(s.words, s.opts[s.i]).kind,
     }));
     await enqueue({ type: 'add', tracks, reading }, sendAttempt.id);
     sendAttempt = null;

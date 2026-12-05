@@ -11,7 +11,7 @@ export const norm = s => String(s || '').toLowerCase()
   .replace(/[’‘`´]/g, "'").replace(/&/g, ' and ').replace(/'/g, '')
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
 
-const editionLabel = /^(?:(?:\d{4} )?remaster(?:ed)?(?: \d{4})?|(?:album|single|acoustic|demo|stereo|mono|karaoke)(?: version| mix)?|radio edit|radio version|instrumental|live(?: (?:at|from|in|on) .+)?|(?:feat|ft|featuring) .+)$/;
+const editionLabel = /^(?:(?:\d{4} )?remaster(?:ed)?(?: \d{4})?(?: (?:single|radio) edit)?|(?:album|single|acoustic|demo|stereo|mono|karaoke)(?: version| mix)?|radio edit|radio version|instrumental|live(?: (?:at|from|in|on) .+)?|(?:feat|ft|featuring) .+)$/;
 
 export function clean(name) {
   const title = String(name || '').replace(/\(([^()]*)\)|\[([^\[\]]*)\]/g,
