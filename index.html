@@ -264,7 +264,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, bracketBase, catalogShard, DROPPABLE, hasQuestionMark, trackUri, MAX_PHRASE_WORDS as MAXLEN, MAX_SAVED_SEARCH_KEYS, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v6.10';
+const APP_VERSION = 'v6.11';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -907,8 +907,15 @@ async function pacedSearch(path, payload) {
     } catch (error) {
       const wait = error.searchWaitMs;
       if (error.status !== 429 || !Number.isFinite(wait) || wait <= 0 || wait > 20_000) throw error;
-      prog(`Next Spotify search in ${Math.ceil(wait / 1000)} s…`);
-      await new Promise(resolve => setTimeout(resolve, wait + 50));
+      const deadline = performance.now() + wait;
+      for (let remaining = wait; remaining > 0; remaining = deadline - performance.now()) {
+        const seconds = Math.ceil(remaining / 1000);
+        prog(`Next Spotify search in ${seconds} s…`);
+        const untilNextSecond = remaining - (seconds - 1) * 1000;
+        await new Promise(resolve => setTimeout(resolve, Math.ceil(untilNextSecond)));
+      }
+      prog('Searching Spotify…');
+      await new Promise(resolve => setTimeout(resolve, 50));
     }
   }
 }

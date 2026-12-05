@@ -67,7 +67,7 @@ Workers Free has a 10 ms CPU limit and 50 external subrequests per invocation. P
 
 ## Search memory
 
-New Spotify searches share a five-second gap across automatic matching and manual search. Cached results and saved picks are available immediately. A Spotify rate limit still pauses new searches.
+New Spotify searches share a five-second gap across automatic matching and manual search. The composer counts down the seconds before it retries. Cached results and saved picks are available immediately. A Spotify rate limit still pauses new searches.
 
 Weather also checks a locally indexed catalog of 84,706 tracks across 64,877 normalized titles. It loads small catalog files as needed and applies the same exact-title rules as Spotify search. The catalog is derived from the public dataset labelled BSD by its publisher. Track availability can change after the snapshot. Verified results from public Spotify pages extend the dictionary in `catalog/search-picks.json`. Exact matches take priority over substitutions. A substitution with different wording or a bracketed subtitle requires confirmation. Weather preserves question marks with an existing title or the track “?”. It searches for a plain title when the available tracks would add a question mark. The symbols 😅, 😏, and 👀 have song equivalents. Weather uses the track “:)” by The Japanese House for the typed smiley. [Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset)
 
@@ -91,6 +91,6 @@ Complete the tests on the installed PWA. In Settings → Activity, confirm a rec
 | 24-hour rule | Select a playlist with tracks already over 24 hours old. Add a new track and check again after it reaches 24 hours of age. | The old tracks appear as ordinary playlist songs. The new message stays a message after 24 hours. |
 | Watch | Add a public playlist that a collaborator can update, wait for its baseline check, swipe away the app, and have them add a song. | A Weather Update push indicates a playlist change. The in-app Weather Update notice and the push both open the playlist’s silent, scrollable Spotify card. Weather’s sortable track list is available when Spotify grants item access. |
 | Spotify expiry | Use an isolated D1 deployment with a dedicated test session and push subscription. Set the stored token expiry in the past and replace that test session's refresh token with an invalid value in the D1 console. Wait for a scheduled check. | A single Weather Update push opens Settings. Reconnect Spotify and check that a later scheduled run succeeds. |
-| Secrets and version | Review Git and Worker logs. Check Settings → App version and inspect the Cache Storage name. | No secrets or app key in Git or logs. Version is v6.10 and the shell cache is mixtape-v6.10. |
+| Secrets and version | Review Git and Worker logs. Check Settings → App version and inspect the Cache Storage name. | No secrets or app key in Git or logs. Version is v6.11 and the shell cache is mixtape-v6.11. |
 
 Only use live mode after you approve the playlist changes. Turn test mode back on when the live tests are finished.
