@@ -82,17 +82,14 @@ export async function savedPhrases(db, { phrases }) {
 export async function lookupPhrase(env, data) {
   const phrase = String(data.phrase || '').trim().replace(/"/g, '');
   const key = norm(phrase);
-  const wordCount = key.split(' ').length;
-  if (!key || phrase.length > 256 || wordCount > MAX_PHRASE_WORDS) throw new Problem('Invalid phrase');
+  if (!key || phrase.length > 256 || key.split(' ').length > MAX_PHRASE_WORDS) throw new Problem('Invalid phrase');
   const plainTitle = data.plainTitle === true;
   const cacheKey = plainTitle ? 'plain:' + key : key;
   const matches = track => clean(track.name) === key && (!plainTitle || !hasQuestionMark(track.name));
-  const discover = data.discover === true && wordCount <= 2;
+  const discover = data.discover !== false;
   const hints = discover && Array.isArray(data.artistHints) ? data.artistHints : null;
-  const maxQueries = Number.isInteger(data.maxQueries) ? Math.max(0, Math.min(6, data.maxQueries)) : null;
-  const cacheOnly = data.cacheOnly === true || maxQueries === 0;
+  const cacheOnly = data.cacheOnly === true;
   const artist = String(data.artist || '').trim().replace(/"/g, '').slice(0, 100);
-  const canRequestArtists = discover && (maxQueries === null || !artist);
 
   const { DB: db } = env;
   if (plainTitle) {
@@ -108,28 +105,23 @@ export async function lookupPhrase(env, data) {
     cacheKey, Date.now()).first();
   const previous = row && JSON.parse(row.result);
   if (previous) {
-    const needArtists = canRequestArtists && !previous.exact.length && !previous.discoveryChecked && !cacheOnly;
+    const needArtists = discover && !previous.exact.length && !previous.discoveryChecked && !cacheOnly;
     if (!needArtists || hints === null) {
       return { ...previous, expiresAt: row.expires, searched: false, queriesChecked: 0, needArtists };
     }
   }
   if (cacheOnly) return null;
-  if (maxQueries !== null && canRequestArtists && hints === null) {
-    return { exact: [], suggestions: [], expiresAt: Date.now(), searched: false, queriesChecked: 0, needArtists: true };
-  }
-
   const titleQuery = `track:"${phrase}"`;
-  const byTitle = { text: titleQuery };
-  const byArtist = name => ({ text: titleQuery + ` artist:"${name}"`, name });
-  const targets = [...artistHints(hints || [], artist)].map(byArtist);
-  const direct = artist ? [byArtist(artist), byTitle] : wordCount <= 2 ? [byTitle, { text: phrase }] : [byTitle];
-  const queries = maxQueries === null ? [...(previous ? [] : direct), ...targets]
-    : [...(artist ? [byArtist(artist)] : []), ...targets, byTitle];
+  const queries = previous ? [] : [{ text: titleQuery }];
+  if (hints !== null || !discover) {
+    const names = [...(artist ? [artist] : []), ...artistHints(hints || [], artist)];
+    queries.push(...names.map(name => ({ text: titleQuery + ` artist:"${name}"`, name })));
+  }
   const api = spotify(env);
   const candidates = new Map((previous?.suggestions || []).map(track => [track.uri, track]));
   let exact = [], searched = false, queriesChecked = 0;
 
-  for (const { text, name } of queries.slice(0, maxQueries ?? queries.length)) {
+  for (const { text, name } of queries) {
     const result = await searchTracks(db, api, text);
     queriesChecked++;
     searched ||= result.searched;
@@ -139,8 +131,7 @@ export async function lookupPhrase(env, data) {
   }
   if (!exact.length) exact = [...candidates.values()].filter(matches);
 
-  const searchIncomplete = !exact.length && queriesChecked < queries.length;
-  const discoveryChecked = hints !== null && data.catalogUnavailable !== true && !searchIncomplete;
+  const discoveryChecked = hints !== null && data.catalogUnavailable !== true;
   const saved = {
     exact: [...new Map(exact.map(t => [t.uri, t])).values()],
     suggestions: [...candidates.values()].filter(t => !matches(t) && titleContains(t.name, key))
@@ -148,14 +139,13 @@ export async function lookupPhrase(env, data) {
     discoveryChecked,
   };
   const now = Date.now();
-  if (searchIncomplete) return { ...saved, expiresAt: now, searched, queriesChecked, searchIncomplete };
   const expiresAt = now + (exact.length ? HIT_TTL : MISS_TTL);
   await query(db, `INSERT INTO phrase_results VALUES (?,?,?,?) ON CONFLICT(phrase) DO UPDATE SET
     result=excluded.result,missed=excluded.missed,expires=excluded.expires
     WHERE phrase_results.expires<=? OR excluded.missed=0 OR
       (phrase_results.missed=1 AND NOT coalesce(json_extract(phrase_results.result,'$.discoveryChecked'),0))`,
     cacheKey, JSON.stringify(saved), +!exact.length, expiresAt, now).run();
-  return { ...saved, expiresAt, searched, queriesChecked, needArtists: canRequestArtists && !exact.length && hints === null };
+  return { ...saved, expiresAt, searched, queriesChecked, needArtists: discover && !exact.length && hints === null };
 }
 
 export const usableLearn = (phrase, track, kind) => trackUri(track?.uri) && typeof track.name === 'string' &&
