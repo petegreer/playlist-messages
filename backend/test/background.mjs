@@ -309,6 +309,12 @@ try {
   const cached = await lookup('reckon', false, 200, true);
   assert.equal(cached.searched, false);
   assert.equal(cached.needArtists, false);
+  const lookupCount = searches();
+  const saved = await call('/search/saved','POST',{phrases:['Reckon','reckon','See You Tonight','not looked up']});
+  assert.deepEqual(Object.keys(saved).sort(),['reckon','see you tonight']);
+  assert.equal(saved.reckon.exact[0].name,'Reckon');
+  assert.equal(saved['see you tonight'].suggestions[0].name,'See You Tonight Again');
+  assert.equal(searches(),lookupCount);
   assert.deepEqual(titleLookups.slice(reckonStart), [
     'track:"reckon"', 'reckon', 'track:"reckon" artist:"unavailable artist"', 'track:"reckon" artist:"adam craig"',
   ]);

@@ -263,8 +263,8 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 
 <link rel="stylesheet" href="material.css">
 <script type="module">
-import { norm, clean, keyOf, bracketBase, catalogShard, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v6.7';
+import { norm, clean, keyOf, bracketBase, catalogShard, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, MAX_SAVED_SEARCH_KEYS, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
+const APP_VERSION = 'v6.8';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -814,7 +814,7 @@ const messageWords = text => text.replace(/？/gu, '?').replace(/\?|😅|😏|�
   mark => ' ' + (/^(?:🙂|☺️?|:-?\))$/u.test(mark) ? ':)' : mark) + ' ')
   .split(/\s+/).filter(wordKey);
 const questionCount = track => {
-  const ending = track?.name.match(/([?!]+)(?:\s+(?:[-–(\[]).*|\s*[)\]])?\s*$/u)?.[1];
+  const ending = track?.name.replaceAll('？', '?').match(/([?!]+)(?:\s+(?:[-–(\[]).*|\s*[)\]])?\s*$/u)?.[1];
   return ending?.replaceAll('!', '').length || 0;
 };
 
@@ -827,10 +827,13 @@ function syncQuestionTracks(segments, preferQuestionTitle = false) {
       continue;
     }
     if (segment.kind === 'dropped') continue;
-    if (preferQuestionTitle && segment.kind === 'exact' && segments[index + 1]?.words[0] === '?' &&
-        !questionCount(segment.opts[segment.i])) {
-      const option = segment.opts.findIndex(track => questionCount(track) > 0);
-      if (option !== -1) segment.i = option;
+    if (preferQuestionTitle && segment.kind === 'exact') {
+      const needsQuestion = segments[index + 1]?.words[0] === '?';
+      const fits = track => needsQuestion ? questionCount(track) > 0 : !/[?？]/u.test(track.name);
+      if (!fits(segment.opts[segment.i])) {
+        const option = segment.opts.findIndex(fits);
+        if (option !== -1) segment.i = option;
+      }
     }
     available = segment.kind === 'mark' ? 0 : questionCount(segment.opts[segment.i]);
   }
@@ -869,6 +872,32 @@ function cachedPhrase(key, discover = false) {
   const result = phraseMemory.get(key);
   if (result?.expiresAt > Date.now() && (!discover || result.exact.length || result.discoveryChecked)) return result;
   return null;
+}
+const cachedExact = key => (cachedPhrase(key)?.exact || []).filter(track => clean(track.name) === key);
+
+async function readSavedTitles(words, maxLen) {
+  const phrases = new Set();
+  const swaps = swapMap(), rephrases = rephraseMap();
+  const add = key => { if (key && key.length <= 256 && !cachedPhrase(key)) phrases.add(key); };
+  for (let start = 0; start < words.length; start++) {
+    for (let end = start; end < Math.min(start + maxLen, words.length) && !markTracks.has(words[end]); end++) {
+      const key = norm(words.slice(start, end + 1).join(' '));
+      add(key);
+      (swaps.get(key) || []).forEach(add);
+      (rephrases.get(key) || []).forEach(add);
+    }
+  }
+  const keys = [...phrases];
+  if (!keys.length) return;
+  prog('Checking saved song matches…');
+  for (let start = 0; start < keys.length; start += MAX_SAVED_SEARCH_KEYS) {
+    try {
+      const saved = await api('/search/saved', 'POST', { phrases: keys.slice(start, start + MAX_SAVED_SEARCH_KEYS) });
+      for (const [key, result] of Object.entries(saved)) phraseMemory.set(key, result);
+    } catch {
+      return;
+    }
+  }
 }
 
 async function pacedSearch(path, payload) {
@@ -927,9 +956,11 @@ async function lookupPhrase(phrase, budget, allowDiscovery = false) {
   const discover = allowDiscovery && budget.discover && !key.includes(' ');
   const cached = cachedPhrase(key, discover);
   if (cached) return cached;
+  const cacheOnly = !budget.remaining || !!budget.pause;
+  if (!cacheOnly) prog(`Checking Spotify for “${phrase}”…`);
   try {
     const result = await searchPhrase(phrase, {
-      artist: LIB.get(key)?.artist, cacheOnly: !budget.remaining || !!budget.pause, discover,
+      artist: LIB.get(key)?.artist, cacheOnly, discover,
     });
     if (!result) {
       budget.unchecked.add(key);
@@ -1232,20 +1263,25 @@ function rememberedReading(words) {
 async function findFor(words, kind, budget) {
   const phrase = words.join(' '), key = norm(phrase);
   if (kind === 'exact') {
-    prog(`Looking for a song called “${phrase}”…`);
     const result = await lookupPhrase(phrase, budget, true);
     const exact = (result?.exact || []).filter(t => clean(t.name) === key);
     return exact.length ? { words, opts: exact, i: 0, kind, lib: LIB.has(key) } : null;
   }
   const map = kind === 'swap' ? swapMap() : rephraseMap();
   for (const variant of variants(words, map).filter(searchable)) {
-    prog(`Trying “${variant}” for “${phrase}”…`);
     const known = learned()[variant];
-    const exact = known && clean(known.name) === variant ? [known] : (await lookupPhrase(variant, budget))?.exact || [];
+    const local = known && clean(known.name) === variant ? [known] : await catalogTracks(variant);
+    const exact = local.length ? local : cachedExact(variant);
     const options = exact.filter(t => kindFor(words, t).kind === kind);
     if (options.length) return { words, opts: options, i: 0, kind, via: variant };
   }
   return null;
+}
+
+async function knownOptions(words) {
+  const key = norm(words.join(' '));
+  const local = await catalogTracks(key);
+  return local.length ? { opts: local, lib: true } : { opts: cachedExact(key), saved: true };
 }
 
 async function exactLocalCombination(words, maxLen) {
@@ -1264,12 +1300,10 @@ async function exactLocalCombination(words, maxLen) {
     }
     if (nextSteps[start]) continue;
     for (const candidate of candidates) {
-      const key = norm(candidate.words.join(' '));
-      let tracks = await catalogTracks(key);
-      if (!tracks.length) tracks = (cachedPhrase(key)?.exact || []).filter(track => clean(track.name) === key);
-      if (!tracks.length) continue;
+      const options = await knownOptions(candidate.words);
+      if (!options.opts.length) continue;
       nextSteps[start] = { next: candidate.next, segments: [{ words: candidate.words,
-        opts: tracks, i: 0, kind: 'exact', lib: true }] };
+        ...options, i: 0, kind: 'exact' }] };
       break;
     }
   }
@@ -1284,6 +1318,7 @@ async function exactLocalCombination(words, maxLen) {
 async function match(words, maxLen = MAXLEN) {
   const budget = searchBudget();
   const segs = [];
+  let checkedSavedTitles = false;
   let clauseEnd = 0;
   for (let start = 0; start < words.length;) {
     if (markTracks.has(words[start])) {
@@ -1294,7 +1329,13 @@ async function match(words, maxLen = MAXLEN) {
     if (start >= clauseEnd) {
       clauseEnd = start;
       while (clauseEnd < words.length && !markTracks.has(words[clauseEnd])) clauseEnd++;
-      const exact = await exactLocalCombination(words.slice(start, clauseEnd), maxLen);
+      const clause = words.slice(start, clauseEnd);
+      let exact = await exactLocalCombination(clause, maxLen);
+      if (!exact && !checkedSavedTitles) {
+        checkedSavedTitles = true;
+        await readSavedTitles(words.slice(start), maxLen);
+        exact = await exactLocalCombination(clause, maxLen);
+      }
       if (exact) {
         segs.push(...exact);
         start = clauseEnd;
@@ -1313,26 +1354,32 @@ async function match(words, maxLen = MAXLEN) {
       continue;
     }
 
-    const local = await Promise.all(prefixes.map(piece => catalogTracks(norm(piece.join(' ')))));
-    const catalogIndex = local.findIndex(tracks => tracks.length);
-    if (catalogIndex !== -1) {
-      const words = prefixes[catalogIndex];
-      segs.push({ words, opts: local[catalogIndex], i: 0, kind: 'exact', lib: true });
+    const known = await Promise.all(prefixes.map(knownOptions));
+    const knownIndex = known.findIndex(options => options.opts.length);
+    if (knownIndex !== -1) {
+      const words = prefixes[knownIndex];
+      segs.push({ words, ...known[knownIndex], i: 0, kind: 'exact' });
       start += words.length;
       continue;
     }
-    const candidates = prefixes.filter(piece => searchable(norm(piece.join(' '))));
+    const expressions = prefixes.filter(piece => {
+      const key = norm(piece.join(' '));
+      return piece.length > 1 && (LIB.has(key) || longPhrases.has(key));
+    });
+    const extension = prefixes.find(piece => piece.length > 1 && !expressions.includes(piece) && searchable(norm(piece.join(' '))));
+    const candidates = [...expressions, prefixes.at(-1)];
+    if (extension) candidates.push(extension);
     let found = null;
     for (const piece of candidates) {
       found = await findFor(piece, 'exact', budget);
-      if (found) break;
+      if (found || budget.unchecked.has(norm(piece.join(' ')))) break;
     }
     const exactUnchecked = candidates.some(piece => budget.unchecked.has(norm(piece.join(' '))));
     if (!found && !exactUnchecked) {
       found = prefixes.map(rememberedPick).find(Boolean);
       for (const kind of ['swap', 'reword']) {
         if (found) break;
-        for (const piece of candidates) {
+        for (const piece of prefixes) {
           found = await findFor(piece, kind, budget);
           if (found) break;
         }
@@ -1429,6 +1476,7 @@ function renderSegs() {
     const cls = ['missing','changed'].includes(kind) ? 'bad' : kind === 'extra' ? 'warn' : kind === 'dropped' ? 'drop' : '';
     const words = s.words.join(' ');
     const tags = [s.learned ? 'your usual song' : '', s.lib && kind === 'exact' ? 'from the song library' : '',
+      s.saved && kind === 'exact' ? 'from a saved search' : '',
       s.kind === 'bracket' ? 'bracketed subtitle' : KIND_LABEL[kind]].filter(Boolean).join(' · ');
     return `<li class="seg ${cls}" data-n="${n}">
       <div class="n">${n + 1}</div>
@@ -1509,6 +1557,7 @@ $('#segs').addEventListener('click', async ev => {
       const kf = kindFor(s.words, t);
       await learnPick(s.words.join(' '), t, kf.kind);
       s.manualUri = t.uri;
+      s.lib = false; s.saved = false; s.learned = readableKinds.includes(kf.kind);
       s.opts = [t].concat(s.opts.filter(o => o.uri !== t.uri)); s.i = 0; s.kind = kf.kind; s.via = kf.via; s.chg = null;
     }
     renderSegs();
