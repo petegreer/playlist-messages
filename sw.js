@@ -1,5 +1,5 @@
-const C = 'mixtape-v6.0';
-const SHELL = ['./', './index.html', './material.css', './shared.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './weather-badge.png'];
+const C = 'mixtape-v6.1';
+const SHELL = ['./', './index.html', './material.css', './shared.js', './catalog/search-picks.json', './manifest.webmanifest', './icon-192.png', './icon-512.png', './weather-badge.png'];
 const catalogRoot = new URL('./catalog/v1/', self.registration.scope).href;
 const shellUrls = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));
 
