@@ -4,7 +4,7 @@ import { log, outbox, Problem, query, read, rows, save, withLease } from './db.j
 import { addWatch, checkWatches, nextCheckAt, playlistId, spotifyPlaylists, syncPlaylist, watchTracks } from './playlists.js';
 import { deliverPush, subscription } from './push.js';
 import { conversation, enqueue, runQueue, unpack } from './queue.js';
-import { lookupPhrase, manualSearch, rememberPick, usableLearn } from './search.js';
+import { lookupPhrase, manualSearch, rememberPick, savedPhrases, usableLearn } from './search.js';
 import { connect, ORIGIN, spotify, token } from './spotify.js';
 
 const CORS = {
@@ -337,6 +337,7 @@ async function route(env, request, ctx) {
     return json({});
   }
   if (method === 'POST' && pathname === '/api/search') return json(await manualSearch(env, await input(request)));
+  if (method === 'POST' && pathname === '/api/search/saved') return json(await savedPhrases(db, await input(request)));
   if (method === 'POST' && pathname === '/api/search/phrase') return json(await lookupPhrase(env, await input(request)));
   if (method === 'POST' && pathname === '/api/learn') {
     const { phrase, track, kind } = await input(request);

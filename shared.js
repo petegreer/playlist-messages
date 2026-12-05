@@ -1,5 +1,6 @@
 export const DAY = 86_400_000;
 export const MAX_PHRASE_WORDS = 6;
+export const MAX_SAVED_SEARCH_KEYS = 256;
 export const DROPPABLE = new Set(['a', 'an', 'the', 'is', 'am', 'are', 'was', 'so', 'just', 'very', 'really', 'that', 'of']);
 export const CHECK_INTERVALS = [1, 2, 3, 5, 10, 15, 30, 60];
 export const DEFAULT_CHECKS = { primaryCheckMin: 1, watchCheckMin: 2 };

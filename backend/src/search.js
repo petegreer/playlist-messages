@@ -1,4 +1,4 @@
-import { clean, DAY, DROPPABLE, MAX_PHRASE_WORDS, norm, trackUri } from '../../shared.js';
+import { clean, DAY, DROPPABLE, MAX_PHRASE_WORDS, MAX_SAVED_SEARCH_KEYS, norm, trackUri } from '../../shared.js';
 import { Problem, query, rows } from './db.js';
 import { slim, spotify } from './spotify.js';
 
@@ -52,6 +52,18 @@ export async function manualSearch(env, data) {
   const offset = Number(data.offset || 0);
   if (!phrase || phrase.length > 256 || ![0, 10, 20, 30, 40].includes(offset)) throw new Problem('Invalid search');
   return (await searchTracks(env.DB, spotify(env), phrase, offset)).tracks;
+}
+
+export async function savedPhrases(db, { phrases }) {
+  if (!Array.isArray(phrases) || phrases.length > MAX_SAVED_SEARCH_KEYS ||
+      phrases.some(phrase => typeof phrase !== 'string' || phrase.length > 256)) {
+    throw new Problem('Invalid saved search request');
+  }
+  const keys = [...new Set(phrases.map(norm).filter(key => key && key.split(' ').length <= MAX_PHRASE_WORDS))];
+  if (!keys.length) return {};
+  const cached = await rows(db, `SELECT phrase,result,expires FROM phrase_results WHERE expires>? AND
+    phrase IN (SELECT value FROM json_each(?))`, Date.now(), JSON.stringify(keys));
+  return Object.fromEntries(cached.map(({ phrase, result, expires }) => [phrase, { ...JSON.parse(result), expiresAt: expires }]));
 }
 
 export async function lookupPhrase(env, data) {
