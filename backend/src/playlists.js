@@ -50,6 +50,33 @@ export const mirror = (db, pid) => rows(db, 'SELECT json FROM items WHERE pid=? 
 const stagePage = (db, pid, items) => query(db, `INSERT OR REPLACE INTO scan_items (pid,pos,key,json)
   SELECT ?, value->>'pos', value->>'key', value FROM json_each(?)`, pid, JSON.stringify(items));
 
+async function removedMessages(db, pid, snapshot) {
+  const previous = await rows(db, `WITH archived AS (
+      SELECT DISTINCT t.value AS key FROM archive a, json_each(a.json,'$.tkeys') t
+      WHERE a.pid=?1 AND a.test=0 AND coalesce(a.json->>'singleTrack',0)=0
+    ), previous AS (
+      SELECT i.key,i.json,i.pos,i.json->>'by' AS sender,
+        row_number() OVER (PARTITION BY i.key,i.json->>'by' ORDER BY i.pos) AS copy
+      FROM items i JOIN msg_keys k ON k.pid=i.pid AND k.key=i.key
+      LEFT JOIN archived a ON a.key=i.key
+      WHERE i.pid=?1 AND k.kind='msg' AND a.key IS NULL
+    ), remaining AS (
+      SELECT key,json->>'by' AS sender,count(*) AS copies FROM scan_items
+      WHERE pid=?1 AND key IN (SELECT key FROM previous) GROUP BY key,sender
+    )
+    SELECT p.json,p.copy>coalesce(r.copies,0) AS missing
+    FROM previous p LEFT JOIN remaining r ON r.key=p.key AND r.sender IS p.sender
+    ORDER BY p.pos`, pid);
+  const deletedAt = Date.now();
+  return group(previous.map(row => ({ ...JSON.parse(row.json), missing: !!row.missing })))
+    .filter(message => message.tracks.some(track => track.missing))
+    .map(message => {
+      const tracks = message.tracks.map(({ missing, ...track }) => track);
+      return { id: `spotify|${pid}|${snapshot}|${tracks[0].pos}`,
+        ...message, tracks, tkeys: tracks.map(keyOf), observed: true, deletedAt };
+    });
+}
+
 // Complete personal playlists in one check. Larger ones resume by snapshot and offset.
 export async function syncPlaylist(db, api, settings, me, assertLease) {
   const pid = settings.pid;
@@ -99,6 +126,7 @@ export async function syncPlaylist(db, api, settings, me, assertLease) {
   const recent = existing ? await rows(db, `SELECT i.json FROM scan_items i
     WHERE i.pid=? AND i.json->>'recent'=1 AND NOT EXISTS (SELECT 1 FROM msg_keys m WHERE m.pid=i.pid AND m.key=i.key)
     ORDER BY i.pos`, pid) : [];
+  const removed = existing ? await removedMessages(db, pid, before.snap) : [];
   const notifications = group(recent.map(row => JSON.parse(row.json))).filter(m => m.by && m.by !== me.id).map(message => {
     const name = settings.friendName || 'Friend';
     return outbox(db, crypto.randomUUID(), {
@@ -107,6 +135,8 @@ export async function syncPlaylist(db, api, settings, me, assertLease) {
     });
   });
   await db.batch([
+    ...(removed.length ? [query(db, `INSERT OR IGNORE INTO archive (id,pid,json,test)
+      SELECT value->>'id',?,json_remove(value,'$.id'),0 FROM json_each(?)`, pid, JSON.stringify(removed))] : []),
     query(db, `INSERT OR IGNORE INTO msg_keys
       SELECT pid,key,CASE WHEN json->>'recent'=1 THEN 'msg' ELSE 'song' END
       FROM scan_items WHERE pid=? AND key<>''`, pid),

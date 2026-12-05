@@ -113,7 +113,11 @@ label { font-weight: 500; color: var(--accent); }
 .bub .say, .me .bub .say { font: 500 15px/1.3 Roboto, system-ui, sans-serif; color: var(--ink); }
 .bub.new .say { color: var(--accent); }
 .bub .meta { margin-top: 3px; opacity: 1; color: var(--mute); }
-.bub.gone { opacity: 1; border: none !important; border-bottom: 1px solid var(--panel2) !important; }
+.bub.gone .message-summary { background: color-mix(in srgb, var(--panel) 65%, transparent); }
+.bub.gone .say, .bub.gone .playlist-track strong, .playlist-row.removed .playlist-track strong { color: var(--mute); }
+.bub.gone .playlist-track-art, .playlist-row.removed .playlist-track-art { filter: grayscale(.85); opacity: .8; }
+.bub.gone .message-summary::after { border-color: var(--mute); }
+.message-deleted { font-weight: 700; }
 .bub .mact, .bub .note { margin: 8px 4px; }
 .bub .playlist-tracks { margin: 0 4px 4px; }
 #reads { font: 500 26px/1.18 Roboto, system-ui, sans-serif; color: var(--ink); }

@@ -89,8 +89,6 @@ textarea{min-height:96px;resize:vertical}
 #pending{position:sticky;top:calc(env(safe-area-inset-top) + 66px);z-index:4;margin:8px 16px 0;display:grid;gap:8px}
 .prow{display:flex;gap:8px;align-items:center;background:var(--panel2);border:1px solid var(--accent);border-radius:14px;padding:10px 12px}
 .prow>div{flex:1}.prow b{display:block;font-weight:500;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prow small{color:var(--accent2);font-size:13px}
-.bub.gone{opacity:.55;background:transparent!important;color:var(--ink)!important;border:1px dashed var(--mute)!important}
-.bub.gone .say{text-decoration:line-through;text-decoration-thickness:2px}
 .mact{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .me .mact .chip{background:#ffffff40;border-color:#00000030;color:#2a0f06}
 .note{font-size:13px;margin:8px 0 0}
@@ -267,7 +265,7 @@ nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:r
 <link rel="stylesheet" href="material.css">
 <script type="module">
 import { norm, clean, keyOf, DROPPABLE, trackUri, MAX_PHRASE_WORDS as MAXLEN, CHECK_INTERVALS, DEFAULT_CHECKS, READ_SCOPES, WRITE_SCOPES } from "./shared.js";
-const APP_VERSION = 'v5.7';
+const APP_VERSION = 'v5.8';
 const CLIENT_ID = 'ae3af6faba9c4c03a86098bc4deb85fa';
 const REDIRECT = 'https://petegreer.github.io/playlist-messages/';
 const isTest = () => state.settings.testMode !== false;
@@ -431,7 +429,7 @@ $('#composeBtn').addEventListener('click', () => {
 });
 
 function newCount() {
-  return state.messages.filter(m => !m.deleted && !m.test && m.by !== state.me?.id && m.last > state.seen).length;
+  return state.messages.filter(m => !m.deleted && !m.partiallyDeleted && !m.test && m.by !== state.me?.id && m.last > state.seen).length;
 }
 let markTimer;
 function markSeen() {
@@ -475,19 +473,22 @@ function renderInbox(force = false) {
     const d = new Date(m.first), day = dayFmt.format(d);
     const sep = day !== lastDay ? `<div class="day">${esc(day)}</div>` : ''; lastDay = day;
     const mine = m.by === me;
-    const isNew = !mine && !m.deleted && m.last > seen;
+    const isNew = !mine && !m.deleted && !m.partiallyDeleted && m.last > seen;
     const cover = m.tracks.find(t => t.img)?.img;
-    const tag = m.deleted ? `Deleted ${esc(fmtAgo(m.deletedAt))}${m.test ? ' (test)' : ''} · ` : m.test ? 'Test only · ' : '';
+    const deletion = m.deleted ? (m.observed ? 'Deleted' : 'Deleted ' + fmtAgo(m.deletedAt)) :
+      m.partiallyDeleted ? 'Some songs deleted' : '';
+    const tag = deletion ? `<span class="message-deleted">${esc(deletion)}${m.test || m.simulatedRemoval ? ' (test)' : ''}</span> · ` :
+      m.test ? 'Test only · ' : '';
     const check = m.check === 'checked' ? ' · ✓ Checked' : m.check ? ' · Check needs attention' : '';
     const acts = m.deleted ? (m.kept?.length ? `<p class="note">Kept on the playlist because they're also there as normal songs: ${esc(m.kept.join(', '))}</p>` : '')
-      : `<div class="mact"><button class="chip" data-del="${esc(m.key)}">Delete message</button>${!mine && !m.test ? `<button class="chip" data-song="${esc(m.key)}">Just a song, not a message</button>` : ''}</div>`;
+      : `<div class="mact"><button class="chip" data-del="${esc(m.key)}">Delete message</button>${!mine && !m.test && !m.observed ? `<button class="chip" data-song="${esc(m.key)}">Just a song, not a message</button>` : ''}</div>`;
     return `${sep}<div class="msg ${mine ? 'me' : ''}"><details data-message="${esc(m.key)}" ${open.has(m.key) ? "open" : ""} class="bub ${isNew ? 'new' : ''} ${m.test ? 'test' : ''} ${m.deleted ? 'gone' : ''}">
       <summary class="message-summary">
         ${trackArtwork(cover)}
         <div><p class="say">${m.tracks.map(t => `<span>${esc(t.name)}</span>`).join('')}</p>
         <div class="meta">${isNew ? 'New · ' : ''}${tag}${esc(nameOf(m.by))} · ${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''}${check}</div></div>
       </summary>
-      <ol class="playlist-tracks" aria-label="Songs in this message">${playlistRows(m.tracks, { canRemove: !m.test && !m.deleted })}</ol>
+      <ol class="playlist-tracks" aria-label="Songs in this message">${playlistRows(m.tracks, { canRemove: !m.test && !m.deleted, renumber: m.observed })}</ol>
       ${m.check && m.check !== 'checked' ? `<p class="note">${esc(m.check)}</p>` : ''}
       ${acts}
     </details></div>`;
@@ -518,9 +519,9 @@ function trackArtwork(url) {
 
 function playlistRows(items, { canRemove = false, renumber = false } = {}) {
   return items.map((track, i) => {
-    const details = [track.artist, track.album].filter(Boolean).join(' · ');
-    const removable = canRemove && trackUri(track.uri) && Number.isSafeInteger(track.pos);
-    return `<li${removable ? ' class="can-remove"' : ''}><div class="playlist-row">
+    const details = [track.removed && 'Deleted', track.artist, track.album].filter(Boolean).join(' · ');
+    const removable = canRemove && !track.removed && trackUri(track.uri) && Number.isSafeInteger(track.pos);
+    return `<li${removable ? ' class="can-remove"' : ''}><div class="playlist-row${track.removed ? ' removed' : ''}">
       <span class="playlist-position" aria-hidden="true">${!renumber && Number.isSafeInteger(track.pos) ? track.pos + 1 : i + 1}</span>
       ${trackArtwork(track.img)}
       <span class="playlist-track"><strong>${esc(track.name)}</strong>${track.explicit || details ? `<small>${track.explicit ? '<abbr title="Explicit" class="ex">E</abbr>' : ''}${esc(details)}</small>` : ''}</span>

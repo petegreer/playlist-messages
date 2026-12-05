@@ -7,6 +7,7 @@ import { rememberReading } from './search.js';
 export const unpack = row => ({ ...JSON.parse(row.json), id: row.id, type: row.type, pid: row.pid, due: row.due,
   status: row.status, test: !!row.test, check: row.check_result });
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const trackIdentity = t => JSON.stringify([keyOf(t), t.by]);
 
 export async function conversation(db, pid, settings, me) {
   const result = await db.batch([
@@ -46,7 +47,30 @@ export async function conversation(db, pid, settings, me) {
     const checks = m.tracks.map(t => t.check).filter(Boolean);
     m.check = checks.find(c => c !== 'checked') || checks[0];
   }
-  return { items, messages: messages.concat(tests, archive).sort((a,b) => a.first - b.first), songs,
+  const wholeDeletes = new Map(archive.filter(m => !m.observed && !m.singleTrack && (!m.test || testMode))
+    .map(m => [m.key, m]));
+  const observed = archive.filter(m => m.observed && !wholeDeletes.has(m.key));
+  const preservedTracks = new Set([...wholeDeletes.values(), ...observed].flatMap(m => m.tkeys || m.tracks.map(keyOf)));
+  const history = archive.filter(m => !m.observed && !(m.singleTrack && m.tracks.every(t => preservedTracks.has(keyOf(t)))));
+  const present = new Map();
+  if (observed.length) {
+    for (const t of items) {
+      if (t.kind !== 'msg') continue;
+      const id = trackIdentity(t);
+      if (!present.has(id)) present.set(id, []);
+      present.get(id).push(t);
+    }
+  }
+  for (const record of observed) {
+    const tracks = record.tracks.map(t => {
+      const current = present.get(trackIdentity(t))?.shift();
+      return current ? { ...current, removed: !!current.hiddenInTest } : { ...t, removed: true };
+    });
+    const deleted = tracks.every(t => t.removed);
+    history.push({ ...record, tracks, deleted, partiallyDeleted: !deleted && tracks.some(t => t.removed),
+      simulatedRemoval: tracks.some(t => t.hiddenInTest) });
+  }
+  return { items, messages: messages.concat(tests, history).sort((a,b) => a.first - b.first), songs,
     plName: playlist?.name || '', plOwner: playlist?.owner || '', plCover: playlist?.cover_url || '', seen: playlist?.seen || 0 };
 }
 
@@ -155,12 +179,14 @@ async function runTest(db, op) {
 }
 
 function planDelete(op, items) {
-  const identity = t => JSON.stringify([keyOf(t), t.by]);
   const selected = new Map();
-  for (const t of op.tracks) selected.set(identity(t), (selected.get(identity(t)) || 0) + 1);
+  for (const t of op.tracks) {
+    const key = trackIdentity(t);
+    selected.set(key, (selected.get(key) || 0) + 1);
+  }
   const outside = new Map(), targets = new Set();
   for (const item of items) {
-    const key = identity(item);
+    const key = trackIdentity(item);
     if (selected.get(key) > 0) {
       selected.set(key, selected.get(key) - 1);
       targets.add(item.uri);

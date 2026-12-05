@@ -290,6 +290,7 @@ try {
   const archive = (await call('/state')).messages.find(m=>m.deleted);
   assert.equal(archive.check,'checked');
   assert.deepEqual(archive.kept,['Protected song']);
+  assert.equal((await call('/state')).messages.filter(m => m.key === message.key).length, 1);
   assert.equal((await call('/state')).items.filter(t=>t.name==='Protected song' && !t.hiddenInTest).length,2);
   const toRemove = (await call('/state')).items.find(t=>t.name==='Yesterday’s message');
   const liveRemoval = await removeTrack(toRemove,false);
@@ -320,6 +321,45 @@ try {
   await tick();
   assert.match((await call('/state')).queue.find(o=>o.id===bad.id).check,/did not match/);
   await call('/settings','POST',{testMode:true});
+  const outsideChanges = mutations.length;
+  const earlier = Date.now() - 60_000;
+  const external = [
+    track('U','Keep this',earlier,'external-friend'),
+    track('V','In Weather',earlier + 1000,'external-friend'),
+  ];
+  playlist.push(...external, track('Y','Ordinary song',start - 26 * 3600_000));
+  snapshot++;
+  await tick();
+  const externalMessage = (await call('/state')).messages.find(m => m.tracks[0].name === 'Keep this');
+  assert.deepEqual(externalMessage.tracks.map(t => t.name), ['Keep this', 'In Weather']);
+  playlist = playlist.filter(t => ![uri('U'),uri('Y')].includes(t.item.uri));
+  snapshot++;
+  await tick();
+  let history = (await call('/state')).messages.filter(m => m.key === externalMessage.key);
+  assert.equal(history.length,1);
+  assert.equal(history[0].partiallyDeleted,true);
+  assert.deepEqual(history[0].tracks.map(t => [t.name,t.removed]), [['Keep this',true],['In Weather',false]]);
+  assert(!(await call('/state')).messages.some(m => m.tracks.some(t => t.uri === uri('Y'))));
+
+  const simulated = await call('/queue','POST',{ id:id(), type:'del', pid, key:externalMessage.key, test:true },201);
+  await db.prepare('UPDATE queue SET due=0 WHERE id=?').bind(simulated.id).run();
+  await tick();
+  history = (await call('/state')).messages.filter(m => m.key === externalMessage.key);
+  assert.equal(history.length,1);
+  assert.equal(history[0].deleted,true);
+  assert.equal(history[0].test,true);
+  await call('/test','DELETE');
+  assert.equal((await call('/state')).messages.find(m => m.key === externalMessage.key).partiallyDeleted,true);
+
+  playlist = playlist.filter(t => t.item.uri !== uri('V'));
+  snapshot++;
+  await tick();
+  await tick();
+  history = (await call('/state')).messages.filter(m => m.key === externalMessage.key);
+  assert.equal(history.length,1);
+  assert.equal(history[0].deleted,true);
+  assert.deepEqual(history[0].tracks.map(t => t.name), ['Keep this', 'In Weather']);
+  assert.equal(mutations.length,outsideChanges);
   await db.prepare("UPDATE kv SET v=json_set(v,'$.expires',0) WHERE k='tokens'").run();
   await tick();
   const tokens = () => db.prepare("SELECT v FROM kv WHERE k='tokens'").first('v').then(JSON.parse);
@@ -342,7 +382,7 @@ try {
     await tick();
   }
   assert.equal((await call('/state')).pushEnabled,false);
-  console.log('Worker integration passed: private setup, CORS, baseline, grouped encrypted push, test stand-down, cancel, watch, live ordered add, protected duplicate delete, failed-write verification, no add replay, refresh rotation and expiry push.');
+  console.log('Worker integration passed: private setup, CORS, grouped push, queue, watched playlists, protected duplicates, saved deletions from Weather and Spotify, failed-write verification, no add replay, refresh rotation and expiry push.');
 } catch (e) {
   console.error('Observed mock traffic', requests);
   throw e;
