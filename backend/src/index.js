@@ -287,7 +287,7 @@ async function route(env, request, ctx) {
   if (method === 'POST' && msg) {
     const settings = await read(db, 'settings');
     const conv = await conversation(db, settings.pid || '', settings, await read(db, 'me'));
-    const target = conv.messages.find(m => m.key === decodeURIComponent(msg[1]) && !m.test && !m.deleted);
+    const target = conv.messages.find(m => m.key === decodeURIComponent(msg[1]) && !m.test && !m.deleted && !m.observed);
     if (!target) throw new Problem('Message not found', 404);
     await query(db, `UPDATE msg_keys SET kind='song' WHERE pid=? AND key IN (SELECT value FROM json_each(?))`,
       settings.pid, JSON.stringify(target.tracks.map(t => t.key))).run();
