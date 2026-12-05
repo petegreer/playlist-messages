@@ -488,7 +488,7 @@ function renderInbox(force = false) {
         <div><p class="say">${m.tracks.map(t => `<span>${esc(t.name)}</span>`).join('')}</p>
         <div class="meta">${isNew ? 'New · ' : ''}${tag}${esc(nameOf(m.by))} · ${esc(timeFmt.format(d))} · ${m.tracks.length} song${m.tracks.length > 1 ? 's' : ''}${check}</div></div>
       </summary>
-      <ol class="playlist-tracks" aria-label="Songs in this message">${playlistRows(m.tracks, { canRemove: !m.test && !m.deleted })}</ol>
+      <ol class="playlist-tracks" aria-label="Songs in this message">${playlistRows(m.tracks, { canRemove: !m.test && !m.deleted, renumber: m.observed })}</ol>
       ${m.check && m.check !== 'checked' ? `<p class="note">${esc(m.check)}</p>` : ''}
       ${acts}
     </details></div>`;
